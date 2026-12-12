@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Albums</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%230b5fff%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%223.2%22 fill=%22white%22/%3E%3C/svg%3E">
+<meta name="description" content="Sort a folder of photos into days, trips and events, drop the duplicate shots, and build a printable album for each one. Everything runs in your browser.">
+<style>
+  :root {
+    --ink: #12161c;
+    --ink-2: #4a5563;
+    --ink-3: #6d7887;
+    --line: #dfe4ea;
+    --page: #f4f6f8;
+    --card: #ffffff;
+    --accent: #0b5fff;
+    --accent-ink: #ffffff;
+    --ok: #0f7a3d;
+    --warn: #8a5a00;
+    --bad: #b3261e;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 34px 22px 90px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .lead { font-size: 18px; color: var(--ink-2); margin: 0 0 22px; max-width: 62ch; }
+  .promise {
+    display: flex; gap: 12px; align-items: flex-start;
+    background: #eef4ff; border: 1px solid #d3e0fb; border-radius: var(--radius);
+    padding: 14px 16px; margin: 0 0 26px; color: #10306b; font-size: 16px;
+  }
+  .promise strong { font-weight: 650; }
+  .promise span { display: block; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; margin: 0 0 18px;
+  }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .steps > li { position: relative; padding: 0 0 24px 46px; }
+  .steps > li:last-child { padding-bottom: 0; }
+  .steps > li::before {
+    counter-increment: s; content: counter(s);
+    position: absolute; left: 0; top: -2px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: #eef1f5; color: var(--ink-2);
+    font-size: 15px; font-weight: 650;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .steps p { margin: 6px 0 0; color: var(--ink-3); font-size: 15.5px; }
+  .steps h2 { font-size: 17.5px; margin: 0; font-weight: 600; }
+  button, .btn {
+    font: inherit; font-weight: 600; border-radius: 11px; border: 1px solid transparent;
+    padding: 13px 20px; min-height: 50px; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    text-decoration: none;
+  }
+  button.secondary, .btn.secondary { background: #fff; color: var(--ink); border-color: #c8d0da; }
+  button.danger { background: var(--bad); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button:focus-visible, .btn:focus-visible { outline: 3px solid #9dbcff; outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+  .folder {
+    font-size: 15.5px; color: var(--ink-2); margin-top: 10px;
+    padding: 10px 12px; background: #f7f9fb; border: 1px dashed #ccd4de; border-radius: 10px;
+    word-break: break-word;
+  }
+  .folder.empty { color: var(--ink-3); }
+  .bar { height: 10px; background: #e8ecf1; border-radius: 99px; overflow: hidden; margin: 14px 0 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s ease; }
+  .status { font-size: 15px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .status strong { color: var(--ink); }
+  .log { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14.5px; color: var(--ink-3); max-height: 160px; overflow: auto; }
+  .log li { padding: 3px 0; border-bottom: 1px solid #f0f3f6; }
+  .log li:last-child { border-bottom: 0; }
+  .banner { border-radius: 12px; padding: 16px 18px; margin: 0 0 16px; font-size: 16px; }
+  .banner.ok { background: #e6f6ec; border: 1px solid #bfe6cd; color: #0b5a2e; }
+  .banner.bad { background: #fdecea; border: 1px solid #f6c7c2; color: #8c1d18; }
+  .banner.warn { background: #fff6e5; border: 1px solid #f0dcb4; color: #6d4700; }
+  .banner p { margin: 0 0 8px; }
+  .banner p:last-child { margin: 0; }
+  .count { font-variant-numeric: tabular-nums; }
+  .hide { display: none !important; }
+  .fine { font-size: 14px; color: var(--ink-3); margin: 26px 0 0; }
+  a { color: var(--accent); }
+  .muted { color: var(--ink-3); font-size: 15.5px; margin: 6px 0 0; }
+  .section { font-size: 19px; margin: 0 0 6px; font-weight: 650; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+  .stats li { background: #f3f6fa; border: 1px solid #e3e8ef; border-radius: 10px; padding: 10px 12px; font-size: 15px; color: var(--ink-2); }
+  .stats b { display: block; font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  /* plain-language box */
+  .ask { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .ask input[type="text"] {
+    flex: 1 1 260px; min-height: 50px; font: inherit; padding: 12px 14px;
+    border: 1px solid #c8d0da; border-radius: 11px; background: #fff; color: var(--ink);
+  }
+  .ask input[type="text"]:focus-visible { outline: 3px solid #9dbcff; outline-offset: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { font-size: 14px; background: #eef4ff; border: 1px solid #d3e0fb; color: #10306b; border-radius: 99px; padding: 5px 11px; }
+  .chip button { background: none; border: 0; color: #10306b; padding: 0; min-height: 0; font-weight: 600; font-size: 14px; text-decoration: underline; cursor: pointer; }
+
+  /* event list */
+  .events { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
+  .event {
+    display: flex; gap: 14px; align-items: center; width: 100%; text-align: left;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px;
+    cursor: pointer; min-height: 0;
+  }
+  .event:hover { border-color: #b9c6d6; }
+  .event img { width: 78px; height: 78px; border-radius: 8px; object-fit: cover; background: #eef1f5; flex: 0 0 auto; }
+  .event .txt { min-width: 0; }
+  .event .t { font-weight: 650; font-size: 16.5px; color: var(--ink); margin: 0; }
+  .event .m { font-size: 14.5px; color: var(--ink-3); margin: 3px 0 0; }
+  .event .b { font-size: 13px; color: var(--ok); margin: 5px 0 0; }
+
+  /* album */
+  .album-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .album-title {
+    font: inherit; font-size: 22px; font-weight: 650; color: var(--ink);
+    border: 1px solid transparent; border-radius: 9px; padding: 6px 8px; margin: -6px 0 0 -8px;
+    background: transparent; width: 100%; max-width: 520px;
+  }
+  .album-title:hover { border-color: #dfe4ea; }
+  .album-title:focus-visible { border-color: #9dbcff; outline: none; background: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 16px; }
+  .cell { position: relative; border-radius: 10px; overflow: hidden; background: #eef1f5; aspect-ratio: 4 / 3; }
+  .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cell .no { position: absolute; left: 6px; top: 6px; font-size: 12px; font-weight: 650; color: #fff; background: rgba(0,0,0,.55); border-radius: 6px; padding: 1px 6px; }
+  .cell .cover { position: absolute; right: 6px; top: 6px; font-size: 11px; font-weight: 700; color: #10306b; background: #fff; border-radius: 6px; padding: 1px 6px; letter-spacing: .02em; }
+  .cell .tools { position: absolute; inset: auto 0 0 0; display: flex; gap: 6px; justify-content: flex-end; padding: 6px; background: linear-gradient(transparent, rgba(0,0,0,.45)); opacity: 0; transition: opacity .15s ease; }
+  .cell:hover .tools, .cell:focus-within .tools { opacity: 1; }
+  .cell button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; border-radius: 8px; background: rgba(255,255,255,.94); color: var(--ink); border: 1px solid rgba(255,255,255,.6); }
+  .cell.dropped img { opacity: .35; filter: grayscale(1); }
+  .cell.dropped .no { background: rgba(0,0,0,.35); }
+
+  /* page previews */
+  .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
+  .pg { background: #fff; border: 1px solid #dfe4ea; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(18,22,28,.06); }
+  .pg .sheet { aspect-ratio: 297 / 210; display: flex; flex-direction: column; padding: 6% 6% 5%; gap: 3%; }
+  .pg .photo { flex: 1 1 auto; background: #f0f2f5; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .pg .photo img { width: 100%; height: 100%; object-fit: contain; }
+  .pg .cap { display: flex; justify-content: space-between; font-size: 8.5px; color: var(--ink-3); gap: 6px; }
+  .pg .cap span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pg .cap span:last-child { white-space: nowrap; flex: 0 0 auto; }
+  .pg.cover .sheet { background: #12161c; color: #fff; }
+  .pg.cover .ct { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .pg.cover .cm { font-size: 9.5px; color: #b9c6d6; margin-top: 2px; }
+  .pg.cover .photo { background: #1c222b; margin-top: 3%; }
+  .pg.cover .cap { color: #8fa0b5; }
+
+  /* lightbox */
+  .lb { position: fixed; inset: 0; background: rgba(9,12,16,.94); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
+  .lb img { max-width: 100%; max-height: 82vh; object-fit: contain; border-radius: 6px; }
+  .lb .cap { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: #dfe4ea; font-size: 14px; padding: 0 16px; }
+  .lb .x { position: absolute; top: 14px; right: 14px; background: rgba(255,255,255,.14); color: #fff; border: 0; min-height: 44px; }
+  .lb .nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.14); color: #fff; border: 0; min-height: 48px; padding: 0 16px; }
+  .lb .prev { left: 12px; } .lb .next { right: 12px; }
+  .lb-actions { position: absolute; left: 0; right: 0; bottom: 62px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 14px; }
+  .lb-actions button { background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.28); min-height: 46px; }
+
+  .warnbox { background: #fff6e5; border: 1px solid #f0dcb4; color: #6d4700; border-radius: 12px; padding: 14px 16px; font-size: 15px; margin-top: 14px; }
+  .okbox { background: #e6f6ec; border: 1px solid #bfe6cd; color: #0b5a2e; border-radius: 12px; padding: 14px 16px; font-size: 15px; margin-top: 14px; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 24px 16px 80px; }
+    h1 { font-size: 26px; }
+    .lead { font-size: 17px; }
+    .card { padding: 18px; }
+    .steps > li { padding-left: 0; padding-top: 40px; }
+    .steps > li::before { top: 0; }
+    .row button, .row .btn, .ask button { flex: 1 1 100%; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+    .pages { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .event img { width: 64px; height: 64px; }
+    .cell .tools { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Photo Albums</h1>
+  <p class="lead">Point this at a folder of photos. It reads the date and place inside each picture, sorts them into days and trips, throws out the near-duplicate shots, and builds an album you can save as a PDF.</p>
+
+  <div class="promise">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:0 0 auto;margin-top:3px"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <span><strong>Nothing leaves this device.</strong> All the reading, sorting and album building happens inside this browser tab. Your photos are never uploaded, there is no account and no server, and nothing is installed. The page also never deletes or changes a single photo.</span>
+  </div>
+
+  <div class="card" id="pickCard">
+    <ol class="steps">
+      <li>
+        <h2>Choose your photos</h2>
+        <p>On a computer, pick the whole folder. On a phone, choose the photos from your gallery (you can pick hundreds at once).</p>
+        <div class="row">
+          <button id="pickFolder" type="button">Choose a folder</button>
+          <label class="btn secondary" for="fileInput" id="pickFiles">Choose photos</label>
+          <input id="fileInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple hidden>
+        </div>
+        <div class="folder empty" id="folderNote">No photos chosen yet.</div>
+      </li>
+    </ol>
+  </div>
+
+  <div class="card hide" id="progressCard">
+    <h2 class="section" id="progressTitle">Reading your photos</h2>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="status" id="status">Starting…</div>
+    <ul class="log" id="log"></ul>
+    <div class="row">
+      <button id="stopBtn" class="secondary hide" type="button">Stop</button>
+    </div>
+  </div>
+
+  <div id="outcome"></div>
+
+  <div class="card hide" id="summaryCard">
+    <h2 class="section">What it found</h2>
+    <p class="muted" id="summaryLead"></p>
+    <ul class="stats" id="stats"></ul>
+  </div>
+
+  <div class="card hide" id="searchCard">
+    <h2 class="section">Find an album</h2>
+    <p class="muted">Type what you remember. This box reads words, dates and places: it matches them against the dates, the places and the file names. It does not look inside the pictures.</p>
+    <div class="ask">
+      <input id="queryInput" type="text" autocomplete="off" placeholder="Mom's birthday, the Durban trip, December 2024…" aria-label="Describe the album you want">
+      <button id="searchBtn" type="button">Find it</button>
+    </div>
+    <div class="chips" id="understood"></div>
+    <ul class="events" id="eventList"></ul>
+  </div>
+
+  <div class="card hide" id="albumView">
+    <div class="album-head">
+      <input id="albumTitle" class="album-title" aria-label="Album title">
+      <button id="backBtn" class="secondary" type="button">All albums</button>
+    </div>
+    <p class="muted" id="albumMeta"></p>
+    <div class="row">
+      <button id="pdfBtn" type="button">Save as PDF</button>
+      <button id="printBtn" class="secondary" type="button">Print</button>
+    </div>
+    <div id="pdfNote"></div>
+    <h2 class="section" style="margin-top:26px">The album</h2>
+    <p class="muted">Tap a photo to see it big. Use the buttons on a photo to make it the cover or leave it out.</p>
+    <div class="grid" id="albumGrid"></div>
+    <div id="droppedWrap"></div>
+    <h2 class="section" style="margin-top:26px">Pages</h2>
+    <p class="muted" id="pagesLead"></p>
+    <div class="pages" id="pagePreview"></div>
+  </div>
+
+  <p class="fine">It reads .jpg, .png and .webp. A picture's date comes from its own EXIF data first, then from the file name, then from the file's date. Place names come from a small built-in list of world cities, so a photo taken far from any city shows coordinates instead. The PDF is made inside this page: no service, no key, no upload. Needs a browser from 2021 or later; the folder picker needs Chrome, Edge or Safari on a computer.</p>
+</div>
+<script>
+window.PLACES={c:["Afghanistan", "Albania", "Algeria", "Angola", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bangladesh", "Belarus", "Belgium", "Benin", "Bolivia", "Bosnia and Herzegovina", "Brazil", "Bulgaria", "Burkina Faso", "Burundi", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Costa Rica", "Croatia", "Cuba", "Czechia", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Eritrea", "Estonia", "Ethiopia", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Greece", "Guatemala", "Guinea", "Guinea-Bissau", "Haiti", "Honduras", "Hong Kong", "Hungary", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Lithuania", "Macao", "Madagascar", "Malawi", "Malaysia", "Mali", "Mauritania", "Mexico", "Moldova", "Mongolia", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nepal", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palestinian Territory", "Panama", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Puerto Rico", "Qatar", "Republic of the Congo", "Romania", "Russia", "Rwanda", "Saudi Arabia", "Senegal", "Serbia", "Sierra Leone", "Singapore", "Slovakia", "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "The Netherlands", "Togo", "Tunisia", "Turkey", "Turkmenistan", "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe"],p:[["Christchurch",93,-43.533,172.633,419200],["Wellington",93,-41.287,174.776,381900],["Mar del Plata",4,-38.0,-57.556,593337],["Melbourne",6,-37.814,144.963,5435590],["Manukau City",93,-36.993,174.88,362000],["Auckland",93,-36.849,174.763,1547200],["Canberra",6,-35.283,149.128,367752],["Adelaide",6,-34.929,138.599,1469163],["Montevideo",145,-34.903,-56.188,1270737],["Avellaneda",4,-34.66,-58.367,367554],["Buenos Aires",4,-34.613,-58.377,2891082],["Gqeberha",122,-33.961,25.615,1050078],["Cape Town",122,-33.926,18.423,4772846],["Sydney",6,-33.868,151.207,5638830],["Puente Alto",24,-33.612,-70.576,568106],["Maipú",24,-33.514,-70.765,503635],["Santiago",24,-33.457,-70.648,4837295],["Central Coast",6,-33.43,151.371,346596],["Viña del Mar",24,-33.025,-71.552,334248],["East London",122,-33.015,27.912,478676],["Rosario",4,-32.947,-60.639,948312],["Newcastle",6,-32.93,151.78,508437],["Perth",6,-31.952,115.861,2384371],["Pelotas",15,-31.77,-52.341,336150],["Santa Fe",4,-31.649,-60.709,391164],["Córdoba",4,-31.406,-64.189,2106734],["Porto Alegre",15,-30.033,-51.23,1488252],["Canoas",15,-29.918,-51.184,328291],["Durban",122,-29.858,31.029,3338026],["Pietermaritzburg",122,-29.617,30.393,839327],["Maseru",75,-29.317,27.483,359753],["Botshabelo",122,-29.267,26.726,309714],["Caxias do Sul",15,-29.168,-51.179,479599],["Bloemfontein",122,-29.121,26.214,556637],["Gold Coast",6,-28.0,153.431,640778],["Welkom",122,-27.977,26.735,431944],["Newcastle",122,-27.758,29.932,404838],["Logan City",6,-27.639,153.109,345098],["Florianópolis",15,-27.597,-48.549,508826],["Corrientes",4,-27.468,-58.834,346334],["Brisbane",6,-27.468,153.028,2780063],["Posadas",4,-27.392,-55.924,305874],["Blumenau",15,-26.919,-49.066,361261],["San Miguel de Tucumán",4,-26.816,-65.211,548866],["Vereeniging",122,-26.673,27.926,474681],["Sunshine Coast",6,-26.657,153.08,398840],["Evaton",122,-26.533,27.85,725468],["Joinville",15,-26.304,-48.846,664500],["Soweto",122,-26.268,27.858,1695047],["Brakpan",122,-26.237,28.369,305692],["Boksburg",122,-26.212,28.26,445168],["Johannesburg",122,-26.202,28.044,9418183],["Benoni",122,-26.188,28.321,605344],["Roodepoort",122,-26.163,27.872,326416],["Randburg",122,-26.094,28.001,337053],["Krugersdorp",122,-26.086,27.775,378821],["Thembisa",122,-25.996,28.227,511655],["Maputo",89,-25.966,32.583,1254837],["Matola",89,-25.962,32.459,1198988],["Diepsloot",122,-25.933,28.012,350000],["Emalahleni",122,-25.871,29.233,373403],["Pretoria",122,-25.745,28.188,2112693],["Rustenburg",122,-25.668,27.242,373695],["São José dos Pinhais",15,-25.53,-49.208,349880],["Ciudad del Este",104,-25.504,-54.651,301815],["Soshanguve",122,-25.473,28.099,872309],["Curitiba",15,-25.428,-49.273,1948626],["Asunción",104,-25.286,-57.647,1482200],["Cascavel",15,-24.956,-53.455,368195],["Salta",4,-24.806,-65.42,520683],["Praia Grande",15,-24.006,-46.403,367400],["São Vicente",15,-23.963,-46.392,338326],["Santos",15,-23.961,-46.334,418608],["Grajaú",15,-23.77,-46.671,384873],["Jardim Angela",15,-23.716,-46.769,311432],["São Bernardo do Campo",15,-23.694,-46.565,840499],["Diadema",15,-23.686,-46.623,403579],["Mauá",15,-23.668,-46.461,418261],["Santo André",15,-23.664,-46.538,662373],["Antofagasta",24,-23.651,-70.398,401096],["São Paulo",15,-23.547,-46.636,12400232],["Suzano",15,-23.543,-46.311,320261],["Osasco",15,-23.532,-46.792,728615],["Carapicuíba",15,-23.523,-46.835,386984],["Mogi das Cruzes",15,-23.523,-46.188,325746],["Barueri",15,-23.511,-46.876,316473],["Sorocaba",15,-23.502,-47.458,762172],["Itaquaquecetuba",15,-23.486,-46.348,369275],["Guarulhos",15,-23.463,-46.533,1345364],["Jardim Presidente Dutra",15,-23.431,-46.426,465467],["Maringá",15,-23.425,-51.939,409657],["Londrina",15,-23.31,-51.163,581382],["Jundiaí",15,-23.186,-46.884,443221],["São José dos Campos",15,-23.179,-45.887,727078],["Taubaté",15,-23.026,-45.555,322397],["Barra da Tijuca",15,-22.998,-43.365,421438],["Campinas",15,-22.906,-47.061,1031554],["Rio de Janeiro",15,-22.906,-43.182,6747815],["Niterói",15,-22.883,-43.104,515317],["São João de Meriti",15,-22.804,-43.372,466536],["Duque de Caxias",15,-22.786,-43.312,866347],["Belford Roxo",15,-22.764,-43.399,518384],["Nova Iguaçu",15,-22.759,-43.451,843046],["Piracicaba",15,-22.725,-47.649,440835],["Windhoek",91,-22.559,17.083,386219],["Bauru",15,-22.315,-49.061,392947],["Juiz de Fora",15,-21.764,-43.35,540756],["Campos dos Goytacazes",15,-21.752,-41.33,483540],["Ribeirão Preto",15,-21.177,-47.81,698642],["São José do Rio Preto",15,-20.82,-49.379,480393],["Franca",15,-20.539,-47.401,365494],["Campo Grande",15,-20.443,-54.646,906092],["Vila Velha",15,-20.33,-40.292,394930],["Vitória",15,-20.319,-40.338,312656],["Cariacica",15,-20.264,-40.42,376200],["Bulawayo",151,-20.15,28.583,665952],["Serra",15,-20.129,-40.308,520653],["Betim",15,-19.968,-44.198,384000],["Contagem",15,-19.932,-44.054,627123],["Belo Horizonte",15,-19.921,-43.938,2721564],["Beira",89,-19.844,34.839,687764],["Ribeirão das Neves",15,-19.767,-44.087,346971],["Uberaba",15,-19.748,-47.932,356781],["Chimoio",89,-19.116,33.483,422046],["Uberlândia",15,-18.919,-48.277,754954],["Antananarivo",80,-18.914,47.536,1349501],["Toamasina",80,-18.149,49.402,345107],["Chitungwiza",151,-18.013,31.076,371246],["Quelimane",89,-17.879,36.888,349842],["Harare",151,-17.828,31.053,1542813],["Santa Cruz de la Sierra",13,-17.786,-63.181,1831434],["Cochabamba",13,-17.382,-66.16,841276],["Aparecida de Goiânia",15,-16.823,-49.244,527796],["Montes Claros",15,-16.735,-43.862,437601],["Goiânia",15,-16.679,-49.254,1536097],["El Alto",13,-16.504,-68.161,885035],["La Paz",13,-16.5,-68.15,2004652],["Arequipa",105,-16.399,-71.537,1195700],["Anápolis",15,-16.327,-48.953,319587],["Tete",89,-16.156,33.587,357000],["Blantyre",81,-15.785,35.009,902588],["Brasília",15,-15.78,-47.93,2207718],["Várzea Grande",15,-15.647,-56.133,300078],["Cuiabá",15,-15.596,-56.097,618124],["Lusaka",150,-15.407,28.287,2212301],["Nampula",89,-15.116,39.267,770379],["Lubango",3,-14.917,13.492,600751],["Vitória da Conquista",15,-14.866,-40.839,396613],["Lilongwe",81,-13.967,33.787,1115815],["Chipata",150,-13.633,32.65,327059],["Cusco",105,-13.532,-71.967,428450],["Salvador",15,-12.976,-38.491,2711840],["Ndola",150,-12.959,28.637,627503],["Kitwe",150,-12.802,28.213,665961],["Huambo",3,-12.776,15.739,595304],["Camaçari",15,-12.697,-38.324,321636],["Benguela",3,-12.577,13.403,555124],["Cuíto",3,-12.383,16.933,355423],["Lobito",3,-12.364,13.536,393079],["Feira de Santana",15,-12.267,-38.967,616272],["Solwezi",150,-12.169,26.389,301370],["Huancayo",105,-12.069,-75.21,456250],["Callao",105,-12.052,-77.135,1226200],["Lima",105,-12.043,-77.028,7737002],["Lubumbashi",31,-11.661,27.479,2221925],["Likasi",31,-10.983,26.738,635768],["Aracaju",15,-10.911,-37.072,664908],["Kolwezi",31,-10.715,25.467,790248],["Kupang",57,-10.171,123.607,474801],["Palmas",15,-10.167,-48.328,306296],["Rio Branco",15,-9.975,-67.81,419452],["Maceió",15,-9.666,-35.735,1031597],["Saurimo",3,-9.661,20.392,393000],["Malanje",3,-9.54,16.341,455000],["Petrolina",15,-9.399,-40.501,418444],["Calumbo",3,-9.147,13.419,652270],["Chimbote",105,-9.075,-78.594,316966],["Ramiros",3,-9.063,13.046,323576],["Camama",3,-8.936,13.265,667094],["Talatona",3,-8.918,13.186,500000],["Nova Vida",3,-8.906,13.222,464985],["Viana",3,-8.906,13.375,865863],["Mbeya",133,-8.9,33.45,541603],["Samba",3,-8.88,13.196,364986],["Mulenvos",3,-8.867,13.334,882014],["Golfe",3,-8.866,13.262,655796],["Maianga",3,-8.847,13.237,727681],["Cazenga",3,-8.838,13.284,394170],["Luanda",3,-8.837,13.234,2776168],["Kima Kieza",3,-8.834,13.295,428855],["Hoji ya Henda",3,-8.805,13.29,642050],["Kikolo",3,-8.781,13.334,728205],["Porto Velho",15,-8.762,-63.904,548952],["Denpasar",57,-8.65,115.217,670210],["Mataram",57,-8.583,116.117,441147],["Pucallpa",105,-8.379,-74.554,326040],["Caruaru",15,-8.283,-35.976,402290],["Trujillo",105,-8.116,-79.03,1067700],["Jaboatão dos Guararapes",15,-8.113,-35.015,644037],["Recife",15,-8.054,-34.881,1653461],["Olinda",15,-8.009,-34.855,364717],["Malang",57,-7.98,112.63,889359],["Sumbawanga",133,-7.967,31.617,303986],["Paulista",15,-7.941,-34.873,342167],["Kediri",57,-7.817,112.017,301424],["Yogyakarta",57,-7.801,110.365,375699],["Situbondo",57,-7.706,114.01,685967],["Uíge",3,-7.609,15.061,322531],["Surakarta",57,-7.556,110.832,526870],["Tasikmalaya",57,-7.327,108.221,770839],["Surabaya",57,-7.249,112.751,3018022],["Campina Grande",15,-7.231,-35.881,443911],["Juazeiro do Norte",15,-7.213,-39.315,305531],["João Pessoa",15,-7.115,-34.863,817511],["Semarang",57,-6.993,110.421,1694740],["Bandung",57,-6.922,107.607,2528163],["Sukabumi",57,-6.918,106.927,365735],["Pekalongan",57,-6.889,109.675,324564],["Cimahi",57,-6.872,107.543,581994],["Dar es Salaam",133,-6.823,39.27,5383728],["Morogoro",133,-6.821,37.661,471409],["Chiclayo",105,-6.77,-79.855,609400],["Cirebon",57,-6.706,108.557,344851],["Bogor",57,-6.594,106.789,1078351],["Jepara",57,-6.592,110.671,1257912],["Cibinong",57,-6.482,106.854,363424],["Tshikapa",31,-6.416,20.8,634529],["Depok",57,-6.4,106.819,2163635],["Karawang",57,-6.305,107.32,307880],["South Tangerang",57,-6.289,106.718,1429529],["Bekasi",57,-6.235,106.99,2648272],["Jakarta",57,-6.215,106.845,8540121],["Tangerang",57,-6.178,106.63,1927815],["Dodoma",133,-6.172,35.739,765179],["Zanzibar",133,-6.164,39.198,709809],["Mbuji-Mayi",31,-6.136,23.59,2101332],["Serang",57,-6.115,106.154,735651],["Parauapebas",15,-6.067,-49.902,305771],["Cilegon",57,-6.014,106.054,470378],["Kananga",31,-5.896,22.417,1271704],["Matadi",31,-5.839,13.463,425662],["Natal",15,-5.795,-35.209,896708],["Cabinda",3,-5.562,12.195,550000],["Bandar Lampung",57,-5.429,105.261,1088200],["Piura",105,-5.182,-80.657,630000],["Makassar",57,-5.149,119.432,1474393],["Teresina",15,-5.089,-42.802,871126],["Tanga",133,-5.069,39.099,393429],["Kikwit",31,-5.041,18.816,509367],["Tabora",133,-5.016,32.827,308741],["Pointe-Noire",111,-4.776,11.864,1032000],["Masina",31,-4.384,15.391,485167],["Kinshasa",31,-4.328,15.314,16000000],["Brazzaville",111,-4.266,15.283,1982000],["Mombasa",68,-4.055,39.664,1208333],["Kendari",57,-3.978,122.515,351085],["Kahama",133,-3.833,32.6,453654],["Bengkulu",57,-3.8,102.266,397321],["Iquitos",105,-3.748,-73.253,377609],["Caucaia",15,-3.736,-38.653,378406],["Fortaleza",15,-3.717,-38.543,2400000],["Ambon",57,-3.696,128.183,347288],["Uvira",31,-3.395,29.138,407092],["Bujumbura",18,-3.382,29.361,769317],["Arusha",133,-3.367,36.683,617631],["Banjarmasin",57,-3.32,114.591,657663],["Manaus",15,-3.102,-60.025,2219580],["Palembang",57,-2.917,104.746,1801367],["Cuenca",35,-2.895,-78.996,636996],["Geita",133,-2.873,32.233,318006],["Jayapura",57,-2.534,140.718,410852],["São Luís",15,-2.53,-44.303,917237],["Mwanza",133,-2.517,32.9,1104521],["Bukavu",31,-2.491,28.843,816811],["Santarém",15,-2.443,-54.708,360871],["Palangkaraya",57,-2.208,113.917,318247],["Guayaquil",35,-2.196,-79.886,2723665],["Eloy Alfaro",35,-2.169,-79.84,315724],["Kigali",114,-1.95,30.059,1132686],["Jambi City",57,-1.6,103.617,635101],["Belém",15,-1.456,-48.504,1499641],["Ananindeua",15,-1.366,-48.372,535547],["Nairobi",68,-1.283,36.817,4397073],["Balikpapan",57,-1.268,116.829,695287],["Ambato",35,-1.249,-78.617,387309],["Kikuyu",68,-1.246,36.663,323881],["Ruiru",68,-1.147,36.961,490120],["Portoviejo",35,-1.058,-80.451,321800],["Padang",57,-0.949,100.354,942938],["Palu",57,-0.908,119.871,389959],["Samarinda",57,-0.492,117.146,865306],["Nakuru",68,-0.307,36.072,570674],["Santo Domingo de los Colorados",35,-0.254,-79.176,458580],["Quito",35,-0.23,-78.525,2781641],["Kisumu",68,-0.102,34.762,397957],["Pontianak",57,-0.032,109.325,686019],["Macapá",15,0.039,-51.066,512902],["Mbandaka",31,0.049,18.26,455011],["Bunamwaya",140,0.253,32.557,413400],["Kakamega",68,0.284,34.752,1867579],["Kampala",140,0.316,32.582,1680600],["Nansana",140,0.364,32.529,532800],["Libreville",43,0.392,9.454,846090],["Kira",140,0.4,32.633,462900],["Kisangani",31,0.515,25.191,1602144],["Pekanbaru",57,0.517,101.442,1167599],["Eldoret",68,0.52,35.27,475716],["Batam",57,1.149,104.025,1296960],["Pasto",26,1.215,-77.278,392930],["Singapore",119,1.29,103.85,5638700],["Iskandar Puteri",82,1.393,103.623,575977],["Pasir Gudang",82,1.462,103.905,534659],["Johor Bahru",82,1.466,103.758,858118],["Manado",57,1.482,124.849,458582],["Kampung Larkin Lama",82,1.502,103.744,500000],["Pelentong",82,1.524,103.824,583640],["Kampung Kangkar Teberau",82,1.532,103.755,412373],["Mukim Pulai",82,1.533,103.667,505661],["Kuching",82,1.55,110.333,402738],["Bunia",31,1.559,30.252,399282],["Dumai",57,1.667,101.443,349389],["Kluang",82,2.03,103.317,323762],["Mogadishu",121,2.037,45.344,2587183],["Muar",82,2.044,102.569,314776],["Malacca",82,2.196,102.24,579000],["Popayán",26,2.438,-76.613,318059],["Seremban",82,2.73,101.938,372917],["Boa Vista",15,2.82,-60.673,419652],["Neiva",26,2.93,-75.28,357392],["Puchong",82,3.0,101.617,375181],["Subang Jaya",82,3.044,101.581,708296],["Shah Alam",82,3.085,101.533,740750],["Petaling Jaya",82,3.107,101.607,807879],["Kuala Lumpur",82,3.141,101.687,1453975],["Kampung Baru Subang",82,3.15,101.533,833571],["Kota Damansara",82,3.155,101.58,500000],["Taman Petaling",82,3.199,101.65,423062],["Setapak",82,3.207,101.727,353268],["Bukit Rahman Putra",82,3.217,101.561,607000],["Selayang Baru Utara",82,3.255,101.667,542409],["Cali",26,3.431,-76.52,2392877],["Palmira",26,3.535,-76.298,312519],["Buenaventura",26,3.583,-77.0,432385],["Medan",57,3.583,98.667,2486283],["Percut",57,3.625,98.864,311063],["Kuantan",82,3.808,103.326,548014],["Yaoundé",20,3.867,11.517,1299369],["Douala",20,4.048,9.704,1338082],["Villavicencio",26,4.132,-73.626,321717],["Tawau",82,4.245,117.891,372615],["Bimbo",22,4.257,18.416,348802],["Bangui",22,4.361,18.555,812407],["Miri",82,4.399,113.992,300543],["Ibagué",26,4.436,-75.203,529635],["Armenia",26,4.537,-75.673,304314],["Soacha",26,4.579,-74.217,655025],["Ipoh",82,4.584,101.083,759952],["Bogotá",26,4.61,-74.082,7674366],["Kennedy",26,4.617,-74.146,979914],["Ogbia",96,4.688,6.315,549774],["San-Pédro",63,4.749,-6.636,390654],["Port Harcourt",96,4.777,7.013,2120000],["Pereira",26,4.814,-75.695,467269],["Juba",124,4.852,31.582,450000],["Takoradi",47,4.898,-1.76,389114],["Yenagoa",96,4.927,6.268,365000],["Calabar",96,4.959,8.327,540000],["Uyo",96,5.051,7.934,436606],["Manizales",26,5.067,-75.507,434403],["Aba",96,5.107,7.367,1160000],["Koumassi",63,5.297,-3.968,412282],["Kuala Terengganu",82,5.33,103.141,426500],["Abidjan",63,5.354,-4.002,6321017],["Abobo",63,5.416,-4.016,1340083],["Bafoussam",20,5.478,10.418,373268],["Owerri",96,5.484,7.033,545000],["Warri",96,5.517,5.75,910000],["Umuahia",96,5.525,7.495,370000],["Accra",47,5.556,-0.197,1963264],["Kota Kuala Muda",82,5.588,100.371,544984],["Sungai Petani",82,5.647,100.488,544851],["Sandakan",82,5.84,118.118,439050],["Sapele",96,5.894,5.677,305000],["Bamenda",20,5.96,10.146,420445],["Kota Kinabalu",82,5.975,116.072,500421],["General Santos",106,6.113,125.172,722059],["Alor Setar",82,6.121,100.36,417800],["Kota Bharu",82,6.124,102.243,568900],["Lomé",136,6.129,1.222,2188376],["Onitsha",96,6.15,6.786,1553000],["Medellín",26,6.245,-75.572,1999979],["Monrovia",76,6.301,-10.797,1542549],["Bello",26,6.337,-75.558,392939],["Benin City",96,6.338,5.626,1782000],["Cotonou",12,6.365,2.418,679012],["Enugu",96,6.441,7.499,950000],["Lekki",96,6.446,3.477,401272],["Obalende",96,6.447,3.415,342000],["Abomey-Calavi",12,6.449,2.356,385755],["Ajegunle",96,6.452,3.331,550000],["Lagos",96,6.454,3.395,15388000],["Ikeja",96,6.597,3.342,313196],["Ebute Ikorodu",96,6.601,3.488,535619],["Alimosho",96,6.607,3.302,308290],["Akowonjo",96,6.61,3.31,308900],["Agege",96,6.616,3.333,683600],["Kumasi",47,6.688,-1.624,2544530],["Ijebu Ode",96,6.819,3.917,360000],["Daloa",63,6.877,-6.45,421871],["Zamboanga",106,6.91,122.074,1018849],["Colombo",126,6.935,79.849,648034],["Warder",40,6.974,45.341,450400],["Awasa",40,7.062,38.476,422200],["Davao",106,7.073,125.613,1848947],["Ondo",96,7.093,4.835,375000],["Bucaramanga",26,7.125,-73.119,581130],["Abeokuta",96,7.156,3.345,735000],["Malingao",106,7.161,124.475,1121974],["Budta",106,7.204,124.44,1273715],["Cotabato",106,7.224,124.246,383383],["Akure",96,7.253,5.193,730000],["Gboko",96,7.323,9.001,365000],["Ibadan",96,7.378,3.906,3649000],["Ile-Ife",96,7.482,4.56,560000],["Ikare",96,7.526,5.753,465000],["Okene",96,7.551,6.236,479178],["Ado-Ekiti",96,7.623,5.221,435000],["Ilesa",96,7.628,4.742,325000],["Bouaké",63,7.694,-5.03,832371],["Makurdi",96,7.734,8.521,390000],["Osogbo",96,7.771,4.557,645000],["Oyo",96,7.854,3.932,736072],["Cúcuta",26,7.907,-72.505,777106],["Iseyin",96,7.97,3.596,365300],["Ciudad Bolívar",147,8.124,-63.547,412619],["Ogbomoso",96,8.134,4.24,433030],["Iligan",106,8.229,124.243,342618],["Iligan City",106,8.25,124.4,312323],["Ciudad Guayana",147,8.351,-62.641,978202],["Cagayan de Oro",106,8.482,124.647,741617],["Thiruvananthapuram",56,8.486,76.949,788271],["Freetown",118,8.487,-13.236,802639],["Ilorin",96,8.497,4.542,1080000],["Nazrēt",40,8.55,39.267,456900],["Mérida",147,8.579,-71.169,300000],["Barinas",147,8.621,-70.231,397279],["Tirunelveli",56,8.727,77.684,1435844],["Montería",26,8.751,-75.878,490935],["Thoothukudi",56,8.767,78.134,410760],["Kollam",56,8.881,76.585,367107],["Butuan",106,8.949,125.544,309709],["Panama City",103,8.994,-79.52,408168],["Winejok",124,9.012,27.571,300000],["Addis Ababa",40,9.025,38.747,3860000],["San Miguelito",103,9.05,-79.471,321501],["Abuja",96,9.058,7.495,2690000],["Bida",96,9.08,6.01,400000],["Yola",96,9.208,12.481,460000],["Jijiga",40,9.35,42.8,483000],["Tamale",47,9.401,-0.839,464316],["Korhogo",63,9.458,-5.63,440926],["Camayenne",50,9.535,-13.688,1871242],["Conakry",50,9.538,-13.677,1928389],["Hargeysa",121,9.56,44.065,477876],["Dire Dawa",40,9.593,41.866,343000],["Minna",96,9.615,6.548,425000],["Maturín",147,9.746,-63.183,647459],["Madurai",56,9.919,78.12,1465625],["Jos",96,9.928,8.892,1040000],["San José",27,9.934,-84.085,335007],["Borama",121,9.936,43.183,597842],["Kochi",56,9.94,76.26,633553],["Kanayannur",56,9.967,76.267,851406],["Rạch Giá",148,10.012,105.081,459860],["Cần Thơ",148,10.037,105.788,1507187],["Barquisimeto",147,10.065,-69.357,1240714],["Barcelona",147,10.138,-64.688,815141],["Valencia",147,10.162,-68.0,1619470],["Puerto La Cruz",147,10.214,-64.633,370000],["Turmero",147,10.229,-67.474,344700],["Maracay",147,10.25,-67.595,464700],["Gombe",96,10.29,11.167,560000],["Bauchi",96,10.31,9.844,693700],["Lapu-Lapu City",106,10.31,123.949,497813],["Cebu City",106,10.317,123.891,965332],["Mandaue City",106,10.324,123.922,331320],["Vũng Tàu",148,10.346,107.084,464860],["Cartagena",26,10.398,-75.493,914552],["Cabimas",147,10.399,-71.452,351736],["Cumaná",147,10.464,-64.179,405626],["Valledupar",26,10.465,-73.253,490075],["Petare",147,10.477,-66.808,364684],["Caracas",147,10.488,-66.879,3000000],["Thrissur",56,10.517,76.217,315957],["Kaduna",96,10.526,7.439,1850000],["Maroua",20,10.591,14.316,314122],["Mansilingan",106,10.631,122.979,454150],["Maracaibo",147,10.642,-71.611,1752602],["Bacolod City",106,10.667,122.95,454898],["Iloilo",106,10.697,122.564,473728],["Chợ Lớn",148,10.753,106.659,561000],["Quận Mười Một",148,10.764,106.644,332536],["Quận Mười",148,10.768,106.666,399000],["Bình Thạnh",148,10.811,106.706,552164],["Tiruchirappalli",56,10.816,78.697,1022518],["Ho Chi Minh City",148,10.823,106.63,14002598],["Thủ Đức",148,10.849,106.772,524670],["Dĩ An",148,10.907,106.769,463023],["Soledad",26,10.918,-74.765,342556],["Thuận An",148,10.924,106.714,588616],["Biên Hòa",148,10.945,106.824,1272235],["Barranquilla",26,10.969,-74.781,1206319],["Thủ Dầu Một",148,10.98,106.652,373105],["Takeo",19,10.991,104.785,843931],["Coimbatore",56,11.006,76.966,2136916],["Zaria",96,11.111,7.723,980000],["Tiruppur",56,11.115,77.355,963173],["Bến Cát",148,11.15,106.6,364578],["Bobo-Dioulasso",17,11.181,-4.295,904920],["Santa Marta",26,11.239,-74.194,499192],["Kozhikode",56,11.248,75.78,550440],["Sikasso",83,11.318,-5.667,349324],["Erode",56,11.343,77.727,521891],["Balbala",33,11.562,43.107,554350],["Phnom Penh",19,11.562,104.916,1573544],["Djibouti",33,11.589,43.145,626512],["Bahir Dar",40,11.594,37.391,350000],["Salem",56,11.654,78.155,917414],["Kallakurichi",56,11.734,78.959,1682687],["Maiduguri",96,11.847,13.157,1110000],["Bissau",51,11.864,-15.598,439704],["Puducherry",56,11.934,79.83,657209],["Gundupālaiyam",56,11.941,79.803,300104],["Kano",96,12.0,8.517,4910000],["Nyala",127,12.049,24.881,565734],["N'Djamena",23,12.107,15.044,1359526],["Managua",94,12.133,-86.25,973087],["Nha Trang",148,12.245,109.194,579000],["Mysuru",56,12.298,76.639,920550],["Ouagadougou",17,12.366,-1.534,2415266],["Gonder",40,12.6,37.467,466000],["Bamako",83,12.609,-7.975,4227569],["Buôn Ma Thuột",148,12.667,108.038,434256],["Aden",149,12.78,45.039,1079670],["Mangaluru",56,12.917,74.856,499487],["Vellore",56,12.918,79.133,484690],["Bengaluru",56,12.972,77.594,8495492],["Katsina",96,12.991,7.602,670000],["Sokoto",96,13.063,5.243,1040000],["Chennai",56,13.088,80.278,4681087],["Ambattur",56,13.098,80.162,466205],["Avadi",56,13.115,80.11,345996],["Kosti",127,13.163,32.663,345068],["El Obeid",127,13.184,30.217,393311],["Tumkūr",56,13.341,77.102,307359],["Serekunda",44,13.438,-16.678,340000],["Mek'ele",40,13.497,39.475,457900],["Maradi",95,13.5,7.102,361702],["Niamey",95,13.514,2.11,1323691],["Taiz",149,13.58,44.021,940600],["Samut Prakan",134,13.598,100.597,388920],["San Salvador",37,13.689,-89.187,525990],["Soyapango",37,13.71,-89.14,329708],["Bangkok",134,13.754,100.501,5104476],["Qui Nhon",148,13.776,109.224,519208],["Zinder",95,13.807,8.988,318874],["An Nhơn",148,13.886,109.108,308396],["Shivamogga",56,13.932,75.568,322650],["Ibb",149,13.967,44.183,771514],["Al Qadarif",127,14.035,35.383,363945],["San Pablo",106,14.068,121.326,300166],["Tegucigalpa",53,14.082,-87.207,850848],["Calamba",106,14.212,121.165,575046],["Cabuyao",106,14.273,121.126,308745],["Dasmariñas",106,14.329,120.937,441876],["Biñan",106,14.343,121.081,300000],["San Pedro",106,14.36,121.047,348968],["Muntinlupa",106,14.39,121.047,552225],["Wad Medani",127,14.401,33.52,332714],["Imus",106,14.43,120.937,481949],["Nellore",56,14.45,79.987,547621],["Las Piñas",106,14.451,120.983,615549],["Bacoor",106,14.459,120.939,356974],["Davangere",56,14.467,75.927,435128],["Kadapa",56,14.48,78.823,344893],["Paranaque City",106,14.482,121.017,703245],["Taguig",106,14.524,121.079,1308085],["Villa Nueva",49,14.525,-90.585,618397],["Pasay",106,14.537,121.001,416522],["Mukalla",149,14.542,49.124,594951],["Makati City",106,14.55,121.033,510383],["Mandaluyong",106,14.578,121.035,425000],["Mandaluyong City",106,14.583,121.041,465902],["Pasig City",106,14.587,121.061,853050],["Manila",106,14.604,120.982,1600000],["Antipolo",106,14.626,121.123,913712],["Mixco",49,14.631,-90.607,465773],["Guatemala City",49,14.641,-90.513,994938],["Marikina City",106,14.648,121.113,471323],["Quezon City",106,14.649,121.051,3084270],["Caloocan",106,14.65,120.968,1712945],["Malabon",106,14.673,120.94,365525],["Dakar",116,14.694,-17.444,2646503],["Valenzuela",106,14.7,120.967,725173],["Pikine",116,14.765,-17.391,1170791],["Guédiawaye",116,14.774,-17.402,329659],["Thiès",116,14.789,-16.926,317763],["Al Ḩudaydah",149,14.798,42.955,734699],["San Jose del Monte",106,14.814,121.045,357828],["Touba",116,14.862,-15.875,1120824],["Tapachula de Córdova y Ordóñez",85,14.911,-92.265,353706],["Ballari",56,15.142,76.924,410445],["Angeles City",106,15.15,120.583,483452],["Asmara",38,15.338,38.932,563930],["Hubballi",56,15.348,75.134,943788],["Sanaa",149,15.355,44.206,1937451],["Kassala",127,15.451,36.4,401477],["Tarlac City",106,15.48,120.598,401892],["Cabanatuan City",106,15.486,120.966,343672],["San Pedro Sula",53,15.506,-88.026,801259],["Khartoum",127,15.552,32.532,1974647],["Omdurman",127,15.645,32.478,1849659],["Khartoum North",127,15.649,32.535,1012211],["Kurnool",56,15.829,78.036,460184],["Belagavi",56,15.852,74.504,490045],["Da Nang",148,16.068,108.221,1276000],["Guntur",56,16.3,80.457,670073],["Huế",148,16.462,107.595,1380000],["Mawlamyine",90,16.491,97.628,438861],["Vijayawada",56,16.507,80.647,1143232],["Kolhāpur",56,16.696,74.232,549236],["Tuxtla",85,16.754,-93.116,604147],["Yangon",90,16.805,96.156,4477638],["Vijayapura",56,16.824,75.715,327427],["Acapulco de Juárez",85,16.849,-99.909,658609],["Hlaingthaya",90,16.85,96.067,687867],["Sāngli",56,16.854,74.564,601214],["Kākināda",56,16.96,82.238,384182],["Rajamahendravaram",56,17.005,81.778,376333],["Kalaburagi",56,17.336,76.838,543147],["Hyderabad",56,17.384,78.456,6993262],["Kukatpally",56,17.485,78.414,341709],["Najrān",115,17.493,44.128,505652],["Sholapur",56,17.672,75.91,997281],["Visakhapatnam",56,17.68,83.202,1063178],["Rasapūdipalem",56,17.733,83.316,1728128],["Vientiane",72,17.967,102.6,840940],["Villahermosa",85,17.986,-92.939,353577],["Kingston",64,17.997,-76.794,937700],["Warangal",56,18.0,79.583,704570],["New Kingston",64,18.007,-76.783,583958],["Nouakchott",84,18.086,-15.979,1184530],["Coatzacoalcos",85,18.149,-94.445,310698],["Sanya",25,18.254,109.509,1031396],["Khamis Mushait",115,18.3,42.733,387553],["Latur",56,18.397,76.568,382940],["San Juan",109,18.466,-66.106,418140],["Santo Domingo",34,18.472,-69.892,2201941],["Santo Domingo Este",34,18.485,-69.848,700000],["Santo Domingo Oeste",34,18.5,-70.0,701269],["Pétionville",52,18.512,-72.285,376834],["Pune",56,18.52,73.855,3124458],["Shivaji Nagar",56,18.53,73.853,1000000],["Carrefour",52,18.533,-72.4,511345],["Port-au-Prince",52,18.543,-72.339,1234742],["Delmas",52,18.545,-72.3,395260],["Pimpri-Chinchwad",56,18.619,73.804,1727692],["Pimpri",56,18.623,73.807,1284606],["Nizāmābād",56,18.672,78.099,311152],["Vinh",148,18.673,105.692,790000],["Wanning",25,18.799,110.384,545992],["Rāmgundam",56,18.801,79.452,452261],["Cuernavaca",85,18.926,-99.231,338650],["Navi Mumbai",56,19.037,73.016,2600000],["Puebla",85,19.048,-98.207,1692181],["Dhārāvi",56,19.05,72.867,700000],["Mumbai",56,19.073,72.883,12691836],["Ahilyanagar",56,19.095,74.738,367140],["Basuo",25,19.103,108.666,444458],["Nanded",56,19.16,77.315,550564],["Veracruz",85,19.181,-96.143,428323],["Thāne",56,19.197,72.964,1841488],["Dombivali",56,19.217,73.083,1247327],["Ulhasnagar",56,19.217,73.15,516584],["Nowrangapur",56,19.231,82.548,1220946],["Borivli",56,19.235,72.86,609617],["Qionghai",25,19.242,110.464,528238],["Kalyān",56,19.244,73.136,1262255],["Xochimilco",85,19.255,-99.104,442178],["Parbhani",56,19.269,76.771,307170],["Xico",85,19.279,-98.943,384327],["Tláhuac",85,19.287,-99.005,305076],["Toluca",85,19.288,-99.653,489333],["Tlalpan",85,19.295,-99.162,574577],["Bhiwandi",56,19.3,73.059,874032],["Bhayandar",56,19.302,72.851,809378],["Brahmapur",56,19.312,84.793,356598],["Ixtapaluca",85,19.313,-98.884,322271],["Nghi Sơn",148,19.327,105.821,302210],["Coyoacán",85,19.347,-99.162,614447],["Iztapalapa",85,19.355,-99.062,1835486],["Álvaro Obregón",85,19.359,-99.203,726664],["Benito Juárez",85,19.373,-99.156,385439],["Iztacalco",85,19.395,-99.098,384326],["Benito Juarez",85,19.398,-99.158,355017],["Ciudad Nezahualcoyotl",85,19.401,-99.015,1077208],["Mexico City",85,19.428,-99.128,12294193],["Miguel Hidalgo",85,19.434,-99.2,372889],["Venustiano Carranza",85,19.444,-99.105,430978],["Cuauhtémoc",85,19.445,-99.146,531831],["Santiago de los Caballeros",34,19.45,-70.691,1200000],["Virār",56,19.456,72.811,1222390],["Naucalpan de Juárez",85,19.479,-99.24,834434],["Azcapotzalco",85,19.487,-99.186,414711],["Gustavo Adolfo Madero",85,19.494,-99.111,1185772],["Xalapa de Enríquez",85,19.531,-96.916,424755],["Tlalnepantla",85,19.54,-99.195,653410],["Ciudad López Mateos",85,19.544,-99.234,489160],["Wenchang",25,19.552,110.803,560894],["Ecatepec de Morelos",85,19.6,-99.049,1645352],["Port Sudan",127,19.617,37.216,489725],["Cuautitlán Izcalli",85,19.644,-99.216,555163],["Ojo de Agua",85,19.68,-99.01,386290],["Morelia",85,19.701,-101.184,743275],["Nay Pyi Taw",90,19.745,96.13,925000],["Thanh Hóa",148,19.8,105.767,850000],["Aurangabad",56,19.878,75.342,1175116],["Port-de-Paix",52,19.94,-72.83,306217],["Chānda",56,19.951,79.295,328351],["Nashik",56,19.997,73.791,1486053],["Santiago de Cuba",29,20.023,-75.822,555865],["Haikou",25,20.034,110.347,3001600],["Hoa Lư",148,20.258,105.98,319125],["Bhubaneswar",56,20.272,85.834,885363],["Nam Định",148,20.434,106.177,448225],["Cuttack",56,20.465,85.879,610189],["Celaya",85,20.522,-100.814,340387],["Malegaon",56,20.55,74.535,481228],["Santiago de Querétaro",85,20.588,-100.388,1594212],["Tonalá",85,20.623,-103.242,408759],["Tlaquepaque",85,20.641,-103.293,650123],["Irapuato",85,20.671,-101.356,380941],["Guadalajara",85,20.677,-103.347,1385629],["Akola",56,20.71,76.998,428857],["Zapopan",85,20.721,-103.387,1476491],["Bilimora",56,20.77,72.961,510879],["Haiphong",148,20.865,106.683,2625200],["Holguín",29,20.887,-76.263,319102],["Dhule",56,20.901,74.777,375559],["Amravati",56,20.933,77.75,647057],["Mérida",85,20.967,-89.623,1201000],["Jalgaon",56,21.003,75.566,460228],["Đống Đa",148,21.013,105.825,371606],["Hai Bà Trưng",148,21.013,105.848,303586],["Gia Lâm",148,21.02,105.939,309353],["Hanoi",148,21.024,105.841,8053663],["Long Bien",148,21.033,105.9,347829],["Bắc Từ Liêm",148,21.065,105.747,340605],["León de los Aldama",85,21.122,-101.683,1579803],["Nagpur",56,21.146,79.085,2405665],["Cancún",85,21.174,-86.847,888797],["Surat",56,21.196,72.83,4591246],["Bhilai",56,21.209,81.428,627734],["Raipur",56,21.233,81.633,1027264],["Zhanjiang",25,21.234,110.387,1400709],["Ta’if",115,21.27,40.416,688693],["Bắc Giang",148,21.273,106.195,450000],["Honolulu",144,21.307,-157.858,350964],["Việt Trì",148,21.323,105.402,415280],["Camagüey",29,21.381,-77.917,347562],["Makkah",115,21.427,39.826,1578722],["Wuchuan",25,21.457,110.766,907354],["Beihai",25,21.483,109.115,525329],["Jeddah",115,21.49,39.186,4697000],["Tepic",85,21.507,-104.893,332863],["Jūnāgadh",56,21.52,70.46,319462],["Thái Nguyên",148,21.594,105.848,420000],["Lianjiang",25,21.647,110.282,1363470],["Maoming",25,21.666,110.914,1307802],["Bhavnagar",56,21.763,72.153,605882],["Yangjiang",25,21.856,111.963,1292987],["Aguascalientes",85,21.883,-102.284,722250],["Mandalay",90,21.975,96.084,1208099],["Qinzhou",25,21.982,108.651,1296300],["Bilāspur",56,22.08,82.155,365579],["San Luis Potosí",85,22.152,-100.971,722772],["Soledad de Graciano Sánchez",85,22.189,-100.938,332072],["Macau",79,22.201,113.546,649335],["Punāsa",56,22.235,76.393,350000],["Tanzhou",25,22.255,113.467,382445],["Hong Kong Island",54,22.263,114.184,1195529],["Zhuhai",25,22.277,113.568,2207090],["Hong Kong",54,22.278,114.175,7396076],["Tampico",85,22.285,-97.878,309003],["Victoria",54,22.288,114.144,956800],["Rājkot",56,22.292,70.793,1390640],["Vadodara",56,22.299,73.208,1822221],["Kowloon",54,22.317,114.183,2232339],["Tseung Kwan O",54,22.328,114.25,412900],["Sham Shui Po",54,22.33,114.159,431090],["Kowloon City",54,22.33,114.192,418732],["Chattogram",9,22.338,91.832,3920222],["Korba",56,22.346,82.696,419146],["Wong Tai Sin",54,22.35,114.183,425235],["Kwai Chung",54,22.368,114.139,331600],["Tsuen Wan",54,22.371,114.113,318916],["Xinyi",25,22.373,110.947,1014577],["Changsha",25,22.381,112.685,688242],["Chongzuo",25,22.382,107.368,384905],["Sha Tin",54,22.383,114.183,495200],["Tuen Mun",54,22.392,113.972,507900],["New Territories",54,22.424,114.111,3984077],["Rajpur Sonarpur",56,22.438,88.432,424368],["Jamnagar",56,22.473,70.067,600943],["Hāthazāri",9,22.505,91.813,498179],["Maheshtala",56,22.509,88.253,448317],["Zhongshan",25,22.523,113.379,3841873],["Shenzhen",25,22.546,114.068,17494398],["Luohu District",25,22.547,114.131,1143801],["Bao'an",25,22.552,113.883,4476554],["Kolkata",56,22.563,88.363,4631392],["Howrah",56,22.577,88.319,1027672],["Jiangmen",25,22.583,113.083,1795459],["Kaohsiung",131,22.616,120.313,2737660],["Fengshan",131,22.627,120.361,356463],["Yulin",25,22.631,110.147,1056743],["Kāmārhāti",56,22.671,88.375,332965],["Pānihāti",56,22.691,88.374,378705],["Indore",56,22.718,75.833,1994397],["Tantou",25,22.751,113.835,320304],["Shanwei",25,22.782,115.347,491766],["Jamshedpur",56,22.803,86.185,1339438],["Khulna",9,22.81,89.564,1500689],["Nanning",25,22.817,108.317,5977185],["Shyamnagar",56,22.833,88.367,441956],["Bhātpāra",56,22.866,88.401,483129],["Yunfu",25,22.928,112.038,2612800],["Tainan",131,22.993,120.205,1856642],["Dongguan",25,23.018,113.749,9644871],["Nanhai",25,23.022,113.143,3667247],["Ahmedabad",56,23.026,72.587,6357693],["Foshan",25,23.027,113.131,9042509],["Zhaoqing",25,23.049,112.461,1553109],["Huizhou",25,23.111,114.415,2900113],["Guigang",25,23.116,109.595,1086327],["Guangzhou",25,23.117,113.25,18676605],["Havana",29,23.133,-82.383,2163824],["Jabalpur",56,23.167,79.95,1081677],["Ujjain",56,23.182,75.776,515215],["Kalemyo",90,23.19,94.064,348573],["Mazatlán",85,23.222,-106.419,381583],["Bhopal",56,23.255,77.403,1798218],["Barddhamān",56,23.256,87.857,301725],["Puning",25,23.311,116.169,1998619],["Ranchi",56,23.343,85.309,1120374],["Shantou",25,23.355,116.679,3838900],["Wenshan City",25,23.363,104.25,450000],["Mengzi",25,23.368,103.382,595100],["Comilla",9,23.462,91.185,634654],["Wuzhou",25,23.481,111.288,761948],["Durgapur",56,23.516,87.308,518872],["Jieyang",25,23.542,116.366,1899394],["Bawshar",100,23.578,58.4,383257],["Muscat",100,23.584,58.408,797000],["Chaozhou",25,23.654,116.623,1750945],["Bokāro",56,23.669,86.152,564319],["Seeb",100,23.67,58.189,470878],["Āsansol",56,23.683,86.983,504271],["Qingyuan",25,23.7,113.033,1738424],["Dhaka",9,23.71,90.407,10356500],["Kulti",56,23.732,86.844,305405],["Heyuan",25,23.733,114.683,463907],["Ciudad Victoria",85,23.741,-99.144,332100],["Laibin",25,23.747,109.222,910282],["Kafrul",9,23.788,90.374,339734],["Dhanbad",56,23.798,86.43,1196214],["Bhatara",9,23.8,90.45,324300],["Mirpur Model Thana",9,23.809,90.361,546503],["Pallabi",9,23.825,90.37,597574],["Agartala",56,23.836,91.279,400004],["Savar",9,23.849,90.25,379115],["Lincang",25,23.88,100.095,323708],["Baise",25,23.89,106.627,686078],["Tungi",9,23.892,90.402,337579],["Gazipur",9,23.998,90.422,2674697],["Victoria de Durango",85,24.02,-104.658,518709],["Aswān",36,24.091,32.899,379774],["Taichung",131,24.147,120.684,2850285],["Al Kharj",115,24.155,47.335,425300],["Al Ain City",142,24.192,55.761,846747],["Jianshui",25,24.277,101.224,490000],["Meizhou",25,24.289,116.118,992351],["Liuzhou",25,24.324,109.407,1436599],["Rajshahi",9,24.374,88.601,763580],["Hezhou",25,24.404,111.567,1005490],["Natore",9,24.411,88.987,369138],["Abu Dhabi",142,24.451,54.397,1807000],["Madinah",115,24.469,39.614,1300000],["Kom Ombo",36,24.477,32.946,409311],["Xiamen",25,24.48,118.082,4617251],["Sulţānah",115,24.493,39.586,946697],["Zhangzhou",25,24.513,117.656,589831],["Udaipur",56,24.586,73.713,451100],["Riyadh",115,24.688,46.722,4205961],["Hechi",25,24.693,108.084,330131],["Yangshuo",25,24.781,110.49,300000],["Tando Bago",101,24.789,68.965,426535],["Gaya",56,24.797,85.004,474093],["Shaoguan",25,24.8,113.583,1028460],["Culiacán",85,24.802,-107.394,808416],["Hsinchu",131,24.804,120.969,453536],["Jinjiang",25,24.82,118.574,1416151],["Bogura",9,24.851,89.371,421858],["Karachi",101,24.861,67.01,11624219],["Mohammadpur",9,24.898,88.528,527571],["Quanzhou",25,24.914,118.586,1469157],["Malir Cantonment",101,24.943,67.206,300000],["Taoyuan",131,24.994,121.297,475798],["Shibganj",9,25.001,89.323,378701],["Banqiao",131,25.014,121.467,551221],["Chuxiong",25,25.036,101.546,555081],["Kunming",25,25.039,102.718,5950578],["Taipei",131,25.053,121.526,7871900],["New Taipei City",131,25.062,121.457,4004367],["Longyan",25,25.075,117.018,1025087],["Dubai",142,25.077,55.309,3790000],["Xingyi",25,25.096,104.906,322890],["Baoshan",25,25.116,99.164,935618],["Keelung",131,25.131,121.741,362487],["Kota",56,25.183,75.839,1001694],["Bhāgalpur",56,25.244,86.972,400146],["Dayrah",142,25.271,55.302,400000],["Guilin",25,25.28,110.296,1572300],["Doha",110,25.285,51.531,344939],["Esna",36,25.293,32.554,462787],["Varanasi",56,25.317,83.01,1164404],["Sharjah",142,25.334,55.412,1800000],["Bhilwara",56,25.347,74.641,359483],["Hyderabad",101,25.397,68.377,1921275],["Ajman",142,25.402,55.479,490035],["Saltillo",85,25.426,-100.98,709671],["Putian",25,25.439,119.01,1539389],["Prayagraj",56,25.445,81.843,1073438],["Jhānsi",56,25.459,78.58,412927],["Tando Allahyar",101,25.46,68.717,421923],["Qujing",25,25.483,103.783,1408500],["Torreón",85,25.544,-103.419,735340],["Patna",56,25.594,85.136,1684297],["Ciudad Benito Juárez",85,25.647,-100.091,308285],["Santa Catarina",85,25.673,-100.458,304052],["Guadalupe",85,25.677,-100.259,673616],["Monterrey",85,25.684,-100.317,1135512],["Luxor",36,25.699,32.642,422407],["San Nicolás de los Garza",85,25.742,-100.302,412199],["Rangpur",9,25.747,89.252,1031388],["Miami",144,25.774,-80.194,487014],["Ciudad Apodaca",85,25.781,-100.189,467157],["Ras Al Khaimah",142,25.79,55.943,351943],["Ciudad General Escobedo",85,25.797,-100.318,454967],["Chenzhou",25,25.8,113.033,822534],["Ganzhou",25,25.847,114.933,1977253],["Heroica Matamoros",85,25.88,-97.504,510739],["Sinjhoro",101,26.03,68.809,354709],["Fuzhou",25,26.061,119.306,4094491],["Reynosa",85,26.08,-98.285,589466],["Muzaffarpur",56,26.123,85.391,354462],["Guwahati",56,26.184,91.746,962334],["Gauriganj",56,26.208,81.693,390395],["Naha",65,26.213,127.679,317625],["Gwalior",56,26.23,78.173,1054420],["Nawabshah",101,26.239,68.404,363138],["Sanming",25,26.249,117.619,602166],["Anshun",25,26.25,105.933,765313],["Jodhpur",56,26.268,73.006,1056191],["Buraydah",115,26.326,43.975,745353],["Yongzhou",25,26.424,111.613,1020715],["Jājmau",56,26.43,80.409,652831],["Dammam",115,26.434,50.103,1252523],["Ajmer",56,26.452,74.639,542321],["Kanpur",56,26.465,80.35,2823249],["Guiyang",25,26.583,106.717,4506134],["Panzhihua",25,26.585,101.713,787177],["Liupanshui",25,26.594,104.833,1320825],["Nanping",25,26.645,118.174,467875],["Ningde",25,26.662,119.523,429260],["Siliguri",56,26.71,88.429,515574],["Gorakhpur",56,26.766,83.369,674246],["Lucknow",56,26.839,80.923,2472011],["Hengyang",25,26.889,112.619,1075516],["Jaipur",56,26.92,75.788,3046163],["Hongjiang",25,27.11,109.996,476000],["Ji’an",25,27.117,114.979,538699],["Fīrozābād",56,27.151,78.398,306409],["Assiut",36,27.181,31.184,528669],["Agra",56,27.183,78.017,1430055],["Bandar Abbas",58,27.186,56.281,352173],["Shaoyang",25,27.238,111.462,753194],["Bijie",25,27.302,105.286,1137383],["Zhaotong",25,27.317,103.717,787845],["Nuevo Laredo",85,27.476,-99.516,416055],["Ciudad Obregón",85,27.486,-109.941,329404],["Mathura",56,27.503,77.672,330511],["Ha'il",115,27.522,41.691,605930],["Larkana",101,27.559,68.212,364033],["Alwar",56,27.562,76.625,322568],["Huaihua",25,27.563,110.004,552622],["Pingxiang",25,27.617,113.854,893550],["Bharatpur",92,27.68,84.436,369377],["Zunyi",25,27.687,106.907,2037775],["Kathmandu",92,27.702,85.321,1442271],["Sukkur",101,27.703,68.859,563851],["Loudi",25,27.734,111.994,497171],["Rui’an",25,27.776,120.659,1125000],["Corpus Christi",144,27.801,-97.396,316239],["Xinyu",25,27.804,114.933,839488],["Zhuzhou",25,27.833,113.15,1129687],["Yichun",25,27.833,114.4,1045952],["Xiangtan",25,27.85,112.9,959303],["Alīgarh",56,27.881,78.075,753207],["Shāhjānpur",56,27.882,79.909,320434],["Xichang",25,27.896,102.263,481796],["Fenghuang",25,27.936,109.6,370000],["Tampa",144,27.948,-82.458,414547],["Fuzhou",25,27.96,116.333,1089888],["Wenzhou",25,27.999,120.667,2650000],["Bikaner",56,28.018,73.315,644406],["Las Palmas de Gran Canaria",125,28.102,-15.416,383516],["Guankou",25,28.159,113.627,1380000],["Changsha",25,28.199,112.971,3093980],["Pokhara",92,28.267,83.969,600051],["Bareilly",56,28.367,79.432,745435],["Tabuk",115,28.4,36.572,667000],["Faridabad",56,28.411,77.313,1414050],["Rahim Yar Khan",101,28.42,70.303,517000],["Shangrao",25,28.452,117.943,1116486],["Gurugram",56,28.46,77.026,886519],["Lishui",25,28.46,119.91,451418],["Orlando",144,28.538,-81.379,334854],["Heshan",25,28.569,112.347,1249807],["Najafgarh",56,28.609,76.98,1365000],["New Delhi",56,28.621,77.215,317797],["Chihuahua",85,28.635,-106.089,925762],["Karol Bāgh",56,28.651,77.191,505241],["Delhi",56,28.652,77.231,11034555],["Taizhou",25,28.663,121.433,1485502],["Ghāziābād",56,28.665,77.439,1199191],["Nanchang",25,28.684,115.853,2357839],["Jiaojiang",25,28.698,121.473,826100],["Rohini",56,28.743,77.068,860000],["Loni",56,28.751,77.29,516082],["Yibin",25,28.759,104.64,836340],["Modīnagar",56,28.831,77.573,475843],["Morādābād",56,28.839,78.777,721139],["Narela",56,28.853,77.093,800000],["Guli",25,28.882,120.033,964203],["Luzhou",25,28.89,105.426,998900],["Rohtak",56,28.894,76.589,374292],["Quzhou",25,28.959,118.869,902767],["Meerut",56,28.98,77.706,1223184],["Changde",25,29.032,111.698,1457419],["Al Aḩmadī",70,29.077,48.084,637411],["Hermosillo",85,29.089,-110.967,812229],["Jinhua",25,29.107,119.644,1463990],["Zhangjiajie",25,29.129,110.478,441804],["Hisar",56,29.154,75.723,307024],["Lhoka",25,29.243,91.772,353700],["Jingdezhen",25,29.295,117.208,473561],["Al Fayyum",36,29.31,30.842,519047],["Yiwu",25,29.315,120.077,1481384],["Zigong",25,29.342,104.777,1262064],["Yueyang",25,29.375,113.095,991465],["Banan",25,29.379,106.54,508703],["Bahawalpur",101,29.398,71.675,903795],["San Antonio",144,29.424,-98.494,1526656],["Puyang",25,29.457,119.889,3590000],["Muzaffarnagar",56,29.471,77.703,349706],["Zahedan",58,29.496,60.863,551980],["Jalalpur Pirwala",101,29.505,71.222,500000],["Chongqing",25,29.56,106.558,22000000],["Leshan",25,29.562,103.764,662814],["Neijiang",25,29.584,105.062,1251095],["Shiraz",58,29.61,52.531,1249942],["Chéngguān Qū",25,29.638,91.044,478275],["Lhasa",25,29.65,91.1,867900],["Karnāl",56,29.692,76.984,302140],["Jiujiang",25,29.705,116.002,1164268],["Huangshan",25,29.711,118.312,460786],["Houston",144,29.763,-95.363,2314157],["6th of October City",36,29.817,31.05,368650],["Xianning",25,29.843,114.322,512517],["Ningbo",25,29.878,121.549,3731203],["Pengze",25,29.899,116.546,350000],["New Orleans",144,29.955,-90.075,362701],["Sahāranpur",56,29.968,77.545,484873],["Suez",36,29.974,32.526,699541],["Ya'an",25,29.985,102.999,612056],["Zhoushan",25,29.989,122.205,882932],["Hechuan",25,29.992,106.265,377213],["Shaoxing",25,30.002,120.579,2300000],["Giza",36,30.009,31.209,4367343],["Shangyu",25,30.016,120.871,839747],["New Cairo",36,30.03,31.47,313139],["Al Qāhirah al Jadīdah",36,30.042,31.444,313139],["Meishan",25,30.044,103.837,1107742],["Dera Ghazi Khan",101,30.046,70.64,494464],["Cairo",36,30.063,31.25,9606916],["Madīnat an Naşr",36,30.067,31.3,668413],["Daye",25,30.083,114.95,871214],["Ḩadā’iq al Qubbah",36,30.088,31.284,339612],["Heliopolis",36,30.109,31.379,387000],["Ziyang",25,30.121,104.648,905729],["Shubrā al Khaymah",36,30.125,31.251,1240289],["Al Khuşūş",36,30.153,31.315,488904],["Burewala",101,30.167,72.65,361664],["Cixi",25,30.176,121.246,1457510],["Quetta",101,30.184,67.001,1565546],["Multan",101,30.197,71.478,2169915],["Huangshi",25,30.247,115.048,688090],["Austin",144,30.267,-97.743,974447],["Kerman",58,30.283,57.079,577514],["Arifwala",101,30.291,73.066,854462],["Hangzhou",25,30.294,120.161,11936010],["Dehradun",56,30.324,78.034,522081],["Jacksonville",144,30.332,-81.656,1009833],["Patiāla",56,30.336,76.392,446246],["Jingzhou",25,30.35,112.19,1052282],["E’zhou",25,30.396,114.887,668727],["Agadir",88,30.42,-9.598,698310],["Zhijiang",25,30.421,111.753,408487],["Khorramshahr",58,30.441,48.184,330606],["Abū al-Kahṣīb",59,30.443,47.878,357771],["Huanggang",25,30.451,114.87,366769],["Guang’an",25,30.474,106.637,858159],["Suining",25,30.508,105.573,656760],["Basrah",59,30.509,47.78,1326564],["Anqing",25,30.514,117.047,804493],["Wuchang",25,30.543,114.301,1102188],["Wuhan",25,30.583,114.267,13739000],["Zagazig",36,30.588,31.502,430445],["Ismailia",36,30.604,32.272,429465],["Chizhou",25,30.661,117.478,615274],["Sahiwal",101,30.666,73.102,538344],["Chengdu",25,30.667,104.067,20937757],["Yichang",25,30.714,111.285,1350150],["Chandigarh",56,30.736,76.788,970602],["Jiaxing",25,30.752,120.75,1180000],["Wanzhou",25,30.765,108.396,1545900],["Tanta",36,30.788,31.002,576648],["Nanchong",25,30.795,106.085,1858875],["Okara",101,30.81,73.452,533693],["Wanxian",25,30.816,108.374,859662],["Jinshan",25,30.836,121.294,822776],["Fengxiang",25,30.858,121.468,1140872],["Huzhou",25,30.87,120.093,1015937],["Ludhiana",56,30.912,75.854,1618879],["Nanqiao",25,30.916,121.449,361185],["Xiaogan",25,30.927,113.922,908266],["Tongling",25,30.95,117.783,402062],["Xuancheng",25,30.953,118.755,774332],["Chunian",101,30.966,73.979,634236],["Al Maḩallah al Kubrá",36,30.971,31.167,592573],["Damanhur",36,31.034,30.468,318207],["Jingmen",25,31.034,112.205,632954],["Songjiang",25,31.034,121.223,1973500],["Al Mansurah",36,31.036,31.381,621953],["Nasiriyah",59,31.058,46.257,558400],["Minhang",25,31.109,121.375,2716600],["Kasur",101,31.119,74.45,510875],["Deyang",25,31.13,104.382,735070],["Qingpu",25,31.154,121.114,1271424],["Zhongxiang",25,31.166,112.583,439394],["Macheng",25,31.18,115.022,435076],["Xuhui",25,31.196,121.447,1109800],["Alexandria",36,31.202,29.916,5263542],["Dazhou",25,31.211,107.463,1589435],["Changning",25,31.217,121.421,694900],["Jing’an",25,31.22,121.416,936500],["Shanghai",25,31.222,121.458,24874500],["Huangpu",25,31.238,121.478,656200],["Pudong",25,31.24,121.501,5681512],["Puxi",25,31.244,121.466,6683712],["Hongkou",25,31.25,121.489,687500],["Putuo",25,31.251,121.39,1239100],["Zhabei",25,31.259,121.46,840000],["Yangpu",25,31.262,121.519,1210800],["Port Said",36,31.265,32.302,780515],["Jhang Sadr",101,31.27,72.317,606533],["Suzhou",25,31.304,120.595,6715559],["Dachang",25,31.309,121.415,371856],["Ahvaz",58,31.319,48.684,841145],["Jalandhar",56,31.326,75.579,868929],["Mianzhu, Deyang, Sichuan",25,31.338,104.221,510000],["Wuhu",25,31.353,118.429,1598165],["Yixing",25,31.361,119.82,1285785],["Kunshan",25,31.378,120.954,2092496],["Jiading",25,31.386,121.245,1886100],["Rosetta",36,31.4,30.417,301795],["Baoshan",25,31.408,121.49,2265900],["Damietta",36,31.416,31.813,305920],["Faisalabad",101,31.416,73.09,3800193],["Taicang",25,31.448,121.094,831113],["Mianyang",25,31.468,104.682,1550000],["Gaza",102,31.502,34.467,410000],["Lahore",101,31.558,74.351,13004135],["Kagoshima",65,31.567,130.55,595049],["Chak Jhumra",101,31.568,73.183,385169],["Bhawana",101,31.569,72.649,373841],["Wuxi",25,31.569,120.289,4396835],["Kandahār",0,31.613,65.71,523300],["Chongming",25,31.619,121.696,637921],["Amritsar",56,31.622,74.875,1159227],["Marrakesh",88,31.634,-8.0,995871],["Changshu",25,31.646,120.742,1677050],["Ma’anshan",25,31.686,118.51,741531],["Suizhou",25,31.711,113.363,618582],["Shekhupura",101,31.713,73.986,591424],["Ciudad Juárez",85,31.72,-106.461,1512450],["Chiniot",101,31.721,72.978,318165],["Lu’an",25,31.736,116.517,1644344],["El Paso",144,31.759,-106.487,678815],["Jerusalem",61,31.769,35.216,971800],["Changzhou",25,31.774,119.954,3290918],["West Jerusalem",61,31.782,35.22,400000],["East Jerusalem",102,31.783,35.234,428304],["Dera Ismail Khan",101,31.831,70.902,763195],["Al ‘Amārah",59,31.836,47.145,323302],["Hefei",25,31.864,117.281,9465881],["Zhangjiagang",25,31.865,120.539,1432044],["Bazhong",25,31.869,106.744,2712894],["Ensenada",85,31.871,-116.601,443807],["Yazd",58,31.897,54.367,477905],["Pindi Bhattian",101,31.898,73.273,493222],["Jiangyin",25,31.911,120.263,1779515],["Miyazaki",65,31.917,131.417,401339],["Amman",66,31.955,35.945,1275857],["Al Diwaniyah",59,31.993,44.926,318801],["Najaf",59,32.026,44.346,482576],["Nantong",25,32.03,120.875,2273326],["Xiangyang",25,32.042,112.145,1294733],["Nanjing",25,32.062,118.778,9314685],["Hafizabad",101,32.071,73.688,318621],["Zarqa",66,32.073,36.088,792665],["Tel Aviv",61,32.081,34.781,432892],["Sargodha",101,32.086,72.674,975886],["Benghazi",77,32.115,20.069,757490],["Xinyang",25,32.123,114.066,1416800],["Zaoyang",25,32.127,112.754,481004],["Gujranwala",101,32.156,74.187,2511118],["Zhenjiang",25,32.211,119.455,950516],["Tucson",144,32.222,-110.926,542629],["Safi",88,32.299,-9.237,336883],["Chuzhou",25,32.322,118.298,782671],["Misratah",77,32.375,15.093,355657],["Yangzhou",25,32.397,119.436,4559797],["Guangyuan",25,32.442,105.823,516424],["Al Hillah",59,32.464,44.42,455700],["Taizhou",25,32.491,119.908,1607108],["Sialkot",101,32.493,74.531,911817],["Tijuana",85,32.503,-117.004,1922523],["Al-Kut",59,32.513,45.818,315162],["Irbid",66,32.556,35.85,569068],["Gujrat",101,32.574,74.075,574240],["Karbala",59,32.616,44.025,1218732],["Huainan",25,32.626,116.997,3033528],["Mexicali",85,32.628,-115.454,1032686],["Shiyan",25,32.648,110.778,3460000],["Isfahan",58,32.652,51.675,1547164],["Ankang",25,32.68,109.017,870126],["San Diego",144,32.716,-117.165,1404452],["Fort Worth",144,32.725,-97.321,1008106],["Jammu",56,32.735,74.862,576198],["Arlington",144,32.736,-97.108,388125],["Nagasaki",65,32.75,129.883,409118],["Kotō",65,32.779,130.745,543730],["Mingguang",25,32.78,117.964,645000],["Dallas",144,32.783,-96.807,1326087],["Kumamoto",65,32.806,130.692,738907],["Tripoli",77,32.887,13.187,1302947],["Fuyang",25,32.9,115.817,1768947],["Bengbu",25,32.941,117.361,972784],["Zhumadian",25,32.984,114.026,721670],["Bannu",101,32.985,70.604,1357890],["Nanyang",25,33.005,112.547,1811812],["Hanzhong",25,33.075,107.022,1006557],["Ōita",65,33.233,131.6,477715],["Abū Ghurayb",59,33.306,44.185,900000],["Kurume",65,33.317,130.517,303579],["Baghdad",59,33.341,44.401,7216000],["Yancheng",25,33.358,120.157,1615717],["Sadr City",59,33.389,44.458,1211849],["Mesa",144,33.422,-111.823,471825],["Phoenix",144,33.448,-112.074,1650070],["Khorramabad",58,33.488,48.356,329825],["Damascus",130,33.51,36.291,1569394],["Jeju City",123,33.51,126.522,488844],["Kochi",65,33.55,133.533,332059],["Luohe",25,33.574,114.033,1294974],["Casablanca",88,33.588,-7.611,3665954],["Huai'an",25,33.589,119.019,4556230],["Rawalpindi",101,33.597,73.048,3357612],["Fukuoka",65,33.6,130.417,1612392],["Zhoukou",25,33.615,114.65,505171],["Suzhou",25,33.636,116.979,1647642],["Shinagawa",65,33.636,133.006,422488],["Islamabad",101,33.721,73.043,601600],["Pingdingshan",25,33.731,113.316,979130],["Santa Ana",144,33.746,-117.868,310227],["Atlanta",144,33.749,-84.388,510823],["Long Beach",144,33.767,-118.189,474140],["Wah Cantt",101,33.771,72.751,400733],["Anaheim",144,33.835,-117.915,350742],["Matsuyama",65,33.839,132.766,511192],["Kitakyushu",65,33.852,130.85,940978],["Shangluo",25,33.867,109.931,531696],["Bozhou",25,33.877,115.77,1409436],["Beirut",74,33.893,35.502,1916100],["Meknes",88,33.894,-5.547,568295],["Ra’s Bayrūt",74,33.9,35.483,1251739],["Temara",88,33.929,-6.907,342345],["Suqian",25,33.949,118.296,1437685],["Riverside",144,33.953,-117.396,317261],["Huaibei",25,33.974,116.792,1113321],["Kashan",58,33.982,51.428,304487],["Kāshān",58,34.002,51.439,304487],["Peshawar",101,34.008,71.578,4758762],["Rabat",88,34.013,-6.833,1655753],["Xuchang",25,34.032,113.863,1265536],["Fes",88,34.033,-5.0,1191905],["Los Angeles",144,34.052,-118.244,3820914],["Salé",88,34.053,-6.798,972299],["Srinagar",56,34.086,74.806,1206419],["Arāk",58,34.095,49.698,503647],["Tongshan",25,34.18,117.157,329661],["Mardan",101,34.198,72.05,300424],["Xuzhou",25,34.204,117.284,1253991],["Minato",65,34.215,135.15,375339],["Wakayama",65,34.233,135.167,356729],["Yunlong",25,34.253,117.252,345393],["Xi’an",25,34.258,108.929,12952907],["Kenitra",88,34.261,-6.58,470949],["Pizhou",25,34.311,117.95,343421],["Kermanshah",58,34.314,47.065,621100],["Takamatsu",65,34.333,134.05,418994],["Xianyang",25,34.338,108.703,1034081],["Herāt",0,34.348,62.2,574300],["Baoji",25,34.368,107.237,1437802],["Muzaffarābād",101,34.37,73.471,725000],["Xinyi",25,34.384,118.346,300511],["Hiroshima",65,34.4,132.45,1200754],["Shangqiu",25,34.414,115.656,1859723],["Fukuyama",65,34.483,133.367,468812],["Weinan",25,34.504,109.509,1199290],["Kabul",0,34.528,69.172,4434550],["Tianshui",25,34.58,105.742,1212791],["Sakai",65,34.582,135.467,826161],["Kurashiki",65,34.583,133.767,483576],["Lianyungang",25,34.598,119.216,2001009],["Qom",58,34.64,50.876,900000],["Okayama",65,34.65,133.933,724691],["Akashi",65,34.655,135.007,303601],["Higashiosaka",65,34.667,135.583,493940],["Luoyang",25,34.673,112.437,1390581],["Battagram",101,34.677,73.023,700000],["Oujda",88,34.681,-1.909,539711],["Nara-shi",65,34.685,135.805,367353],["Kobe",65,34.691,135.183,1525152],["Osaka",65,34.694,135.501,2753862],["Hamamatsu",65,34.7,137.733,791707],["Nishinomiya",65,34.716,135.332,485587],["Amagasaki",65,34.717,135.417,459593],["Homs",130,34.724,36.726,775404],["Zhengzhou",25,34.758,113.649,6650532],["Suita",65,34.761,135.516,385567],["Toyohashi",65,34.767,137.383,377453],["Mingora",101,34.779,72.363,361112],["Sanmenxia",25,34.781,111.193,669307],["Toyonaka",65,34.782,135.469,401558],["Hamadān",58,34.799,48.515,528256],["Kaifeng",25,34.799,114.307,1451741],["Hirakata",65,34.814,135.649,406331],["Himeji",65,34.817,134.7,530495],["Takatsuki",65,34.848,135.617,354468],["Zaozhuang",25,34.865,117.554,3855601],["Yongji",25,34.866,110.44,452000],["Ţarţūs",130,34.889,35.887,458327],["Tongchuan",25,34.899,108.951,417740],["Okazaki",65,34.95,137.167,384654],["Yokkaichi",65,34.967,136.617,305424],["Shizuoka",65,34.983,138.383,693389],["Ōtsu",65,35.0,135.867,345070],["Kyoto",65,35.021,135.754,1463723],["Yuncheng",25,35.023,110.993,680036],["Linyi",25,35.063,118.343,2743843],["Toyota",65,35.083,137.15,426162],["Albuquerque",144,35.084,-106.651,564559],["Chengtangcun",25,35.084,117.191,1756300],["New South Memphis",144,35.087,-90.057,641608],["Busan",123,35.102,129.03,3285147],["Masan",123,35.127,126.831,434371],["Ḩamāh",130,35.132,36.758,460602],["Memphis",144,35.15,-90.049,633104],["Gwangju",123,35.155,126.916,1401235],["Nagoya",65,35.181,136.906,2332176],["Xinxiang",25,35.19,113.802,1047088],["Chinju",123,35.193,128.085,307242],["Changzhi",25,35.209,111.739,699514],["Charlotte",144,35.227,-80.843,911311],["Changwon",123,35.228,128.681,1025702],["Kimhae",123,35.234,128.881,531966],["Jiaozuo",25,35.239,113.239,865413],["Heze",25,35.239,115.474,1346717],["Kasugai",65,35.248,136.972,308681],["Al Hoceïma",88,35.252,-3.937,395644],["Yokosuka",65,35.284,139.667,409478],["Ichinomiya",65,35.3,136.8,380073],["Sanandaj",58,35.315,46.999,349176],["Yangsan",123,35.342,129.034,358074],["Fujisawa",65,35.349,139.477,439728],["Bakersfield",144,35.373,-119.019,373640],["Zoucheng",25,35.401,116.966,1116692],["Jining",25,35.405,116.581,1241012],["Rizhao",25,35.414,119.529,661943],["Gifu",65,35.423,136.76,402557],["Yokohama",65,35.433,139.65,3777491],["Hancheng",25,35.46,110.429,397020],["Oklahoma City",144,35.468,-97.516,681054],["Kirkuk",59,35.468,44.392,1031000],["Jincheng",25,35.502,112.833,476945],["Kawasaki",65,35.521,139.717,1538262],["Latakia",130,35.531,35.791,709000],["Pingliang",25,35.539,106.686,504848],["Ulsan",123,35.539,129.312,1098421],["Machida",65,35.54,139.451,431079],["Eslamshahr",58,35.552,51.235,450000],["Yanzhou",25,35.553,116.829,375500],["Ōta",65,35.561,139.716,748081],["Sulaymaniyah",59,35.565,45.433,878146],["Sagamihara",65,35.567,139.242,720780],["Dingxi",25,35.571,104.623,420614],["Tétouan",88,35.578,-5.368,415810],["Aihara",65,35.6,139.317,725493],["Chiba",65,35.6,140.117,979768],["Setagaya",65,35.642,139.647,940071],["Sishui",25,35.649,117.276,552300],["Hachiōji",65,35.656,139.324,579355],["Shahrīār",58,35.659,51.058,309607],["Tokyo",65,35.69,139.692,9733276],["Shinjuku",65,35.691,139.709,349385],["Edogawe",65,35.692,139.873,697932],["Tehran",58,35.694,51.422,7153309],["Oran",2,35.699,-0.636,803329],["Honchō",65,35.701,139.986,644668],["Nakano",65,35.704,139.669,344880],["Qingyang",25,35.71,107.645,2125400],["Qods",58,35.721,51.109,309605],["Hebi",25,35.732,114.286,634721],["Katsushika",65,35.733,139.85,453093],["Ichikawa",65,35.734,139.906,496676],["Itabashi",65,35.749,139.715,584483],["Kita",65,35.753,139.733,332140],["Puyang",25,35.756,115.044,655674],["Toshima",65,35.761,139.745,301599],["Adachi",65,35.763,139.808,695043],["Tangier",88,35.767,-5.8,1035141],["Raleigh",144,35.772,-78.639,482295],["Matsudo",65,35.78,139.901,498575],["Yishui",25,35.785,118.628,1007100],["West Raleigh",144,35.787,-78.664,338759],["Tokorozawa",65,35.799,139.469,344194],["Kawaguchi",65,35.805,139.711,607373],["Jeonju",123,35.825,127.148,638421],["Karaj",58,35.833,50.992,1448075],["Kashiwa",65,35.862,139.977,433436],["Daegu",123,35.871,128.601,2365523],["Koshigaya",65,35.89,139.789,345353],["Saitama",65,35.908,139.657,1324854],["Kawagoe",65,35.909,139.485,354571],["Iksan",123,35.944,126.954,307000],["Ar Raqqah",130,35.953,39.008,531952],["Zhucheng",25,35.995,119.397,499285],["Zhu Cheng City",25,35.995,119.403,1000000],["Guyuan",25,36.007,106.281,411854],["Pohang",123,36.029,129.365,492041],["Lanzhou",25,36.057,103.84,4359446],["Qingdao",25,36.065,120.38,7172451],["Linfen",25,36.089,111.519,959198],["Anyang",25,36.096,114.383,1146839],["Gumi",123,36.114,128.336,404691],["Tulsa",144,36.154,-95.993,413066],["Nashville",144,36.166,-86.784,689447],["Las Vegas",144,36.175,-115.137,641903],["Changzhi",25,36.184,113.105,1214940],["Tai’an",25,36.185,117.12,1735425],["Erbil",59,36.191,44.009,1612700],["Laiwu",25,36.193,117.657,989535],["Aleppo",130,36.201,37.161,2098210],["Suginami",65,36.201,140.284,588354],["Antakya",138,36.207,36.157,399045],["Feicheng",25,36.249,116.766,968100],["Qazvin",58,36.269,50.004,333635],["Pingyin",25,36.283,116.445,374900],["Jiaozhou",25,36.284,120.003,619266],["Mashhad",58,36.298,59.606,2307177],["Al Mawşil al Jadīdah",59,36.333,43.106,2065597],["Takasaki",65,36.333,139.017,372973],["Mosul",59,36.335,43.119,1683000],["Daejeon",123,36.35,127.385,1441203],["Constantine",2,36.365,6.615,448028],["Gaomi",25,36.383,119.753,391986],["Maebashi",65,36.4,139.083,332149],["Anqiu",25,36.434,119.192,364208],["Liaocheng",25,36.451,116.002,1229768],["Blida",2,36.47,2.828,331779],["Al Ḩasakah",130,36.502,40.748,422445],["Hecun",25,36.533,114.111,494412],["Alanya",138,36.544,32.0,364180],["Utsunomiya",65,36.567,139.883,518757],["Sejong",123,36.592,127.292,394630],["Yan’an",25,36.599,109.492,475234],["Kanazawa",65,36.6,136.617,466029],["Handan",25,36.61,114.488,1358318],["Xining",25,36.626,101.757,2467965],["Cheongju-si",123,36.637,127.49,852147],["Nagano",65,36.65,138.183,372760],["Jinan",25,36.668,116.997,8352574],["Zanjan",58,36.676,48.496,357471],["Toyama",65,36.7,137.217,415844],["Mazār-e Sharīf",0,36.709,67.111,523300],["Weifang",25,36.71,119.102,9386705],["Málaga",125,36.72,-4.42,592346],["Algiers",2,36.732,3.087,2364230],["Fresno",144,36.748,-119.772,542107],["Dongcun",25,36.777,121.16,658000],["Pingdu",25,36.784,119.946,542234],["Zibo",25,36.791,118.063,4704138],["Cheonan",123,36.806,127.152,658831],["Mersin",138,36.812,34.639,537842],["Tunis",137,36.819,10.166,693210],["Virginia Beach",144,36.853,-75.978,454808],["Changyi",25,36.854,119.391,302072],["Laixi",25,36.859,120.527,341470],["Dihok",59,36.866,42.988,340900],["Shouguang",25,36.88,118.737,473620],["Muratpaşa",138,36.892,30.765,450000],["Annaba",2,36.9,7.767,342703],["Antalya",138,36.908,30.696,1335002],["Tarsus",138,36.918,34.893,350732],["Laiyang",25,36.976,120.714,872000],["Adana",138,36.986,35.325,1816750],["Pyeongtaek",123,36.995,127.089,364694],["Iwaki",65,37.05,140.883,357309],["Gaziantep",138,37.059,37.383,2222415],["Xingtai",25,37.062,114.493,798770],["Gujangbagh",25,37.109,79.934,408894],["Şanlıurfa",138,37.167,38.794,449549],["Hwaseong-si",123,37.207,126.817,640890],["Rasht",58,37.276,49.589,594590],["Suwon",123,37.278,127.032,1234582],["Ansan-si",123,37.324,126.822,623256],["San Jose",144,37.339,-121.895,997368],["Wŏnju",123,37.351,127.945,332849],["Binzhou",25,37.367,118.017,682717],["Sevilla",125,37.383,-5.973,686741],["Anyang-si",123,37.392,126.927,595644],["Kōriyama",65,37.4,140.383,327692],["Seongnam-si",123,37.439,127.138,914832],["Dezhou",25,37.447,116.367,679535],["Incheon",123,37.456,126.705,3015482],["Dongying",25,37.463,118.492,998968],["Yantai",25,37.476,121.441,7102100],["Gwangmyeong",123,37.477,126.866,357545],["Catania",62,37.492,15.07,311584],["Bucheon-si",123,37.499,126.783,850731],["Weihai",25,37.509,122.114,844310],["Zhongwei",25,37.511,105.191,1174600],["Lüliang",25,37.519,111.144,3346500],["Jizhou",25,37.551,115.569,362013],["Orūmīyeh",58,37.553,45.076,577307],["Seoul",123,37.566,126.978,10349312],["Kahramanmaraş",138,37.585,36.926,384953],["Goyang-si",123,37.656,126.835,1061752],["Jinzhong",25,37.684,112.755,1226617],["Wichita",144,37.692,-97.338,396119],["Hengshui",25,37.739,115.683,522147],["Uijeongbu-si",123,37.742,127.047,479141],["Paju",123,37.761,126.773,465617],["Denizli",138,37.774,29.087,313238],["San Francisco",144,37.775,-122.419,827526],["Oakland",144,37.804,-122.271,419267],["Yangquan",25,37.858,113.563,731228],["Taiyuan",25,37.869,112.56,5305061],["Konya",138,37.871,32.485,1433861],["Luancheng",25,37.885,114.646,597130],["Batman",138,37.887,41.132,452157],["Córdoba",125,37.892,-4.773,325708],["Diyarbakır",138,37.914,40.217,1833684],["Niigata",65,37.923,139.041,797591],["Wuwei",25,37.927,102.632,1010295],["Ashgabat",139,37.95,58.383,1030063],["Stockton",144,37.958,-121.291,305658],["Kaesŏng",97,37.971,126.554,338155],["Athens",48,37.984,23.728,664046],["Murcia",125,37.987,-1.13,471982],["Wuzhong",25,37.987,106.201,7202654],["Lexington",144,37.989,-84.478,320347],["Shijiazhuang",25,38.041,114.479,5758403],["Lexington-Fayette",144,38.05,-84.459,314488],["Tabriz",58,38.08,46.292,1424641],["Palermo",62,38.117,13.364,648260],["Ardabīl",58,38.25,48.293,410753],["Louisville",144,38.254,-85.759,624444],["Sendai",65,38.267,140.867,1096704],["Cangzhou",25,38.311,116.853,527681],["Alicante",125,38.345,-0.481,348901],["Malatya",138,38.35,38.317,750491],["Aksaray",138,38.373,34.025,327575],["Karabağlar",138,38.382,27.132,479338],["Konak",138,38.4,27.1,332277],["Xinzhou",25,38.409,112.733,544683],["İzmir",138,38.413,27.138,2938292],["Karşıyaka",138,38.458,27.114,339624],["Yinchuan",25,38.468,106.273,2859074],["Bornova",138,38.479,27.24,452479],["Van",138,38.495,43.383,525016],["Sariwŏn-si",97,38.507,125.756,310100],["Dushanbe",132,38.536,68.779,679400],["Sacramento",144,38.582,-121.494,524943],["Uşak",138,38.674,29.406,369433],["Elazığ",138,38.674,39.223,443363],["Yuanping",25,38.715,112.757,526000],["Lisbon",108,38.725,-9.15,517802],["Kayseri",138,38.732,35.485,1452458],["Namp’o",97,38.737,125.408,455000],["Colorado Springs",144,38.834,-104.821,456568],["Baoding",25,38.873,115.462,2739887],["Washington",144,38.895,-77.036,689545],["Dalian",25,38.912,121.602,7450785],["Zhangye",25,38.934,100.452,507433],["Shizuishan",25,38.981,106.389,739400],["Man’gyŏngdae-ri",97,38.992,125.659,321690],["Tanggu",25,39.021,117.647,535298],["Pyongyang",97,39.034,125.754,3222000],["Kansas City",144,39.1,-94.579,475378],["Cincinnati",144,39.127,-84.514,311097],["Tianjin",25,39.142,117.177,13866009],["Wŏnsan",97,39.153,127.444,329207],["Baltimore",144,39.29,-76.612,585708],["Shuozhou",25,39.316,112.422,433700],["Sunch’ŏn",97,39.432,125.933,437000],["Kashgar",25,39.467,75.987,506640],["Valencia",125,39.474,-0.38,824340],["Langfang",25,39.521,116.715,868066],["Palma",125,39.569,2.65,438234],["Ordos",25,39.609,109.782,2153638],["Wafangdian",25,39.618,122.008,454338],["Tangshan",25,39.644,118.183,3372102],["Samarkand",146,39.655,66.964,595200],["Zhuanghe",25,39.701,122.991,742496],["Kaech’ŏn",97,39.701,125.893,319554],["Akita",65,39.717,140.117,307672],["Aurora",144,39.729,-104.832,359407],["Denver",144,39.739,-104.985,729019],["Jiuquan",25,39.743,98.517,428346],["Indianapolis",144,39.768,-86.158,887642],["Eskişehir",138,39.777,30.521,921630],["Dongsheng",25,39.816,109.978,574242],["Hŭngnam",97,39.842,127.632,346082],["Beijing",25,39.907,116.397,18960744],["Erzurum",138,39.909,41.277,767848],["Çankaya",138,39.918,32.863,792189],["Hamhŭng",97,39.918,127.536,559056],["Ankara",138,39.92,32.854,3517182],["Qinhuangdao",25,39.941,119.589,759718],["Philadelphia",144,39.952,-75.164,1573916],["Columbus",144,39.961,-82.999,913175],["Batikent",138,39.968,32.731,300000],["Sanhe",25,39.98,117.069,965075],["Datong",25,40.094,113.291,3105591],["Dandong",25,40.129,124.395,815858],["Yerevan",5,40.178,44.513,1144700],["Bursa",138,40.196,29.06,3101833],["Nilüfer",138,40.214,28.916,536365],["Baku",8,40.378,49.892,2351300],["Madrid",125,40.416,-3.703,3255944],["Pittsburgh",144,40.441,-79.996,304391],["Osh",71,40.528,72.799,322164],["Staten Island",144,40.562,-74.14,468730],["Donghe",25,40.566,110.02,484218],["Sumgayit",8,40.59,49.669,427000],["Xuanhua",25,40.612,115.065,373422],["Thessaloníki",48,40.641,22.935,317778],["Hondlon",25,40.648,109.794,787681],["Brooklyn",144,40.65,-73.95,2736074],["Baotou",25,40.652,109.844,2761700],["Qingshan",25,40.663,109.882,719255],["Yingkou",25,40.665,122.232,591159],["Queens",144,40.681,-73.837,2316841],["Ganja",8,40.682,46.361,330663],["New York City",144,40.714,-74.006,8804190],["Bayan Nur",25,40.741,107.386,1760000],["Huludao",25,40.752,120.836,944495],["Lianshan",25,40.764,120.853,313247],["Manhattan",144,40.783,-73.966,1487536],["Andijon",146,40.783,72.351,747800],["Zhangjiakou",25,40.783,114.871,692602],["Hohhot",25,40.811,111.652,3446100],["The Bronx",144,40.85,-73.866,1385108],["Naples",62,40.852,14.268,909048],["Maltepe",138,40.936,29.155,427040],["Chengde",25,40.952,117.959,920395],["Sultanbeyli",138,40.961,29.271,358201],["Beylikdüzü",138,40.982,28.64,415290],["Ataşehir",138,40.983,29.117,361615],["Küçükçekmece",138,40.991,28.771,792030],["Ulanqab",25,40.993,113.133,550231],["Namangan",146,40.998,71.673,713220],["Bahçelievler",138,41.001,28.863,576799],["Sancaktepe",138,41.002,29.232,489848],["Istanbul",138,41.014,28.95,15701602],["Ümraniye",138,41.016,29.125,573265],["Fatih",138,41.023,28.941,356025],["Üsküdar",138,41.023,29.014,524452],["Esenyurt",138,41.027,28.677,983571],["Bağcılar",138,41.039,28.857,740069],["Esenler",138,41.044,28.876,520235],["Şişli",138,41.06,28.987,314684],["Sultangazi",138,41.107,28.868,436935],["Jinzhou",25,41.108,121.142,1524362],["Bari",62,41.121,16.87,316491],["Panjin",25,41.121,122.074,1166481],["Anshan",25,41.124,122.99,3325372],["Aqsu",25,41.184,80.279,535657],["Panshan",25,41.188,122.049,625040],["Lingyuan",25,41.24,119.401,646000],["Omaha",144,41.256,-95.94,486051],["Tashkent",146,41.265,69.216,1978028],["Liaoyang",25,41.272,123.173,687890],["Samsun",138,41.28,36.336,394050],["Benxi",25,41.289,123.765,865215],["Tirana",1,41.327,19.819,418495],["Yunusobod",146,41.371,69.279,352000],["Barcelona",125,41.389,2.159,1686208],["Cleveland",144,41.499,-81.695,365379],["Liaozhong",25,41.506,122.724,395017],["Chaoyang",25,41.57,120.459,410005],["Valladolid",125,41.655,-4.724,300618],["Zaragoza",125,41.656,-0.877,686986],["Tbilisi",45,41.691,44.834,1331485],["Tonghua",25,41.72,125.926,510000],["Korla",25,41.761,86.152,549324],["Shenyang",25,41.792,123.433,9070093],["Chongjin",97,41.796,129.776,327000],["Chicago",144,41.85,-87.65,2664452],["Fushun",25,41.887,123.944,1400646],["Rome",62,41.892,12.511,2318895],["Xinmin",25,41.991,122.825,565634],["Skopje",98,41.996,21.431,474889],["Fuxin",25,42.016,121.659,689050],["Plovdiv",16,42.154,24.75,329489],["Chifeng",25,42.268,118.964,346654],["Tieling",25,42.293,123.841,459985],["Shymkent",67,42.31,69.6,1200000],["Detroit",144,42.331,-83.046,645705],["South Boston",144,42.333,-71.049,571281],["Boston",144,42.358,-71.06,653833],["Nukus",146,42.459,59.606,332500],["Pristina",69,42.673,21.167,550000],["Sofia",16,42.698,23.324,1152556],["Bishkek",71,42.87,74.59,900000],["Longshan",25,42.885,125.137,465249],["Yanji",25,42.888,129.502,326957],["Taraz",67,42.898,71.373,358153],["Makhachkala",113,42.978,47.5,596356],["London",21,42.983,-81.233,422324],["Milwaukee",144,43.039,-87.906,563531],["Vladikavkaz",113,43.041,44.67,306258],["Sapporo",65,43.067,141.35,1973832],["Vladivostok",113,43.106,131.874,604901],["Siping",25,43.161,124.378,627957],["Varna",16,43.219,27.91,318737],["Hamilton",21,43.25,-79.85,569353],["Almaty",67,43.252,76.912,1977011],["Bilbao",125,43.263,-2.925,347342],["Marseille",42,43.297,5.381,877215],["Mississauga",21,43.579,-79.658,717961],["Sochi",113,43.597,39.725,327608],["Toulouse",42,43.604,1.444,511684],["Etobicoke",21,43.644,-79.57,365000],["Toronto",21,43.653,-79.384,2794356],["Brampton",21,43.683,-79.766,656480],["Nice",42,43.703,7.266,342669],["Asahikawa",65,43.771,142.365,333530],["Florence",62,43.779,11.246,367150],["Ürümqi",25,43.801,87.6,4054000],["Vaughan",21,43.836,-79.498,323103],["Jilin",25,43.847,126.561,1895865],["Sarajevo",14,43.849,18.356,696731],["Markham",21,43.867,-79.266,338503],["Changchun",25,43.88,125.323,5691024],["Xilinhot",25,43.939,116.07,349953],["Huocheng",25,44.053,80.872,360000],["Constanţa",112,44.181,28.634,317832],["Shihezi",25,44.302,86.037,572772],["Genoa",62,44.405,8.944,580097],["Sector 3",112,44.423,26.169,385439],["Bucharest",112,44.432,26.106,1877155],["Sector 6",112,44.436,26.016,367760],["Bologna",62,44.494,11.339,394843],["Mudanjiang",25,44.548,129.626,665915],["Sevastopol",141,44.608,33.521,547820],["Halifax",21,44.643,-63.577,471559],["Belgrade",117,44.804,20.465,1273651],["Kyzylorda",67,44.853,65.509,354800],["Saint Paul",144,44.944,-93.093,303176],["Simferopol",141,44.957,34.111,336460],["Minneapolis",144,44.98,-93.264,410939],["Stavropol",113,45.034,41.964,433931],["Krasnodar",113,45.045,38.982,899541],["Turin",62,45.07,7.687,847287],["Jixi",25,45.293,130.962,403759],["Ottawa",21,45.411,-75.698,1017449],["Milan",62,45.464,9.19,1371498],["Gatineau",21,45.477,-75.702,300045],["Montréal",21,45.509,-73.588,1762949],["Portland",144,45.523,-122.676,652503],["Laval",21,45.57,-73.692,438366],["Baicheng",25,45.618,122.833,316970],["Lyon",42,45.749,4.848,520774],["Harbin",25,45.75,126.65,10009854],["Qitaihe",25,45.768,130.995,345033],["Zagreb",28,45.814,15.978,663592],["Astrakhan",113,46.35,48.041,533925],["Odesa",141,46.486,30.744,907000],["Daqing",25,46.583,125.0,1604027],["Shuangyashan",25,46.677,131.133,600000],["Jiamusi",25,46.797,130.311,549549],["Québec",21,46.812,-71.215,531902],["Mykolayiv",141,46.976,31.993,470011],["Chisinau",86,47.009,28.859,635994],["Graz",7,47.067,15.442,303270],["Iaşi",112,47.167,27.6,378954],["Nantes",42,47.217,-1.553,325070],["Rostov-on-Don",113,47.22,39.708,1130305],["Qiqihar",25,47.339,123.962,882364],["Hegang",25,47.347,130.29,743307],["Zürich",129,47.367,8.55,415367],["Budapest",55,47.498,19.04,1741041],["Buda",55,47.5,19.033,510108],["Pest",55,47.5,19.083,1001748],["Seattle",144,47.606,-122.332,780995],["Zaporizhzhya",141,47.852,35.117,710052],["Kryvyy Rih",141,47.906,33.394,603904],["Ulan Bator",87,47.908,106.883,844818],["Donetsk",141,48.023,37.802,901645],["Makiyivka",141,48.048,37.926,338968],["Munich",46,48.137,11.575,1505005],["Bratislava",120,48.148,17.107,423737],["Vienna",7,48.208,16.372,1691468],["Bei’an",25,48.267,126.6,436444],["Augsburg",46,48.372,10.899,301105],["Khabarovsk",113,48.462,135.097,618150],["Dnipro",141,48.467,35.041,975000],["Luhansk",141,48.568,39.306,397677],["Volgograd",113,48.714,44.498,1013533],["Stuttgart",46,48.782,9.177,612663],["Volzhsky",113,48.786,44.78,323293],["Marne La Vallée",42,48.836,2.642,318325],["Paris",42,48.853,2.349,2138551],["Surrey",21,49.106,-122.825,568322],["Brno",30,49.195,16.608,404296],["Hulunbuir",25,49.211,119.756,349400],["Vinnytsya",141,49.232,28.469,430091],["Vancouver",21,49.25,-123.119,662248],["Nuremberg",46,49.454,11.078,515543],["Mannheim",46,49.489,8.467,307960],["Karagandy",67,49.802,73.102,497777],["Lviv",141,49.838,24.023,986000],["Winnipeg",21,49.884,-97.147,749607],["Öskemen",67,49.971,82.606,319067],["Kharkiv",141,49.982,36.255,1421125],["Saltivskyi",141,49.999,36.316,302600],["Saltivka",141,50.022,36.349,409300],["Kraków",107,50.061,19.937,816614],["Prague",30,50.088,14.421,1165581],["Frankfurt am Main",46,50.116,8.684,650000],["Aktobe",67,50.28,57.207,500757],["Darnytsya",141,50.416,30.695,343384],["Dniprovskyi",141,50.454,30.601,357900],["Kyiv",141,50.455,30.524,2952301],["Desna",141,50.522,30.682,368500],["Belgorod",113,50.603,36.581,345289],["Bonn",46,50.734,7.095,330579],["Brussels",11,50.85,4.349,1019022],["Köln",46,50.933,6.95,1024621],["Calgary",21,51.05,-114.085,1306784],["Dresden",46,51.051,13.738,564904],["Wrocław",107,51.103,17.03,672545],["Astana",67,51.18,71.446,1544142],["Antwerp",11,51.22,4.4,529247],["Düsseldorf",46,51.223,6.779,618685],["Oral",67,51.246,51.426,330000],["Lublin",107,51.251,22.57,336339],["Wuppertal",46,51.256,7.148,360797],["Leipzig",46,51.34,12.371,504971],["Duisburg",46,51.432,6.765,504358],["Bristol",143,51.455,-2.597,479024],["Reading",143,51.456,-0.971,318014],["Essen",46,51.457,7.012,593085],["Cardiff",143,51.48,-3.18,372089],["Bochum",46,51.482,7.216,385729],["London",143,51.509,-0.126,8961989],["Dortmund",46,51.515,7.466,588462],["Islington",143,51.536,-0.103,319143],["Saratov",113,51.54,45.99,844858],["Brent",143,51.553,-0.302,329100],["Swansea",143,51.621,-3.943,300352],["Voronezh",113,51.668,39.192,1047549],["Kursk",113,51.727,36.185,448733],["Orenburg",113,51.767,55.099,564773],["Łódź",107,51.771,19.474,639890],["Ulan-Ude",113,51.826,107.6,360278],["Rotterdam",135,51.922,4.479,868135],["Münster",46,51.962,7.626,308258],["Bielefeld",46,52.033,8.533,331906],["Chita",113,52.043,113.492,349005],["The Hague",135,52.077,4.299,474292],["Utrecht",135,52.091,5.122,376435],["Brest",10,52.109,23.717,347138],["Warsaw",107,52.23,21.012,1702139],["Pavlodar",67,52.276,76.969,329002],["Irkutsk",113,52.296,104.291,623869],["Daxing’anling",25,52.334,124.712,520000],["Hannover",46,52.371,9.733,515140],["Amsterdam",135,52.374,4.89,741636],["Coventry",143,52.407,-1.512,345324],["Poznań",107,52.407,16.93,536151],["Homyel'",10,52.434,30.975,501193],["Birmingham",143,52.481,-1.9,1157603],["Berlin",46,52.524,13.411,3426354],["Lipetsk",113,52.588,39.552,509735],["Leicester",143,52.639,-1.132,368600],["Nottingham",143,52.954,-1.15,323632],["Orël",113,52.969,36.079,303696],["Bremen",46,53.076,8.807,546501],["Bydgoszcz",107,53.123,18.008,330038],["Penza",113,53.196,45.011,523553],["Samara",113,53.208,50.136,1163399],["Bryansk",113,53.271,34.321,427236],["South Dublin",60,53.29,-6.342,301075],["Dublin",60,53.333,-6.249,1024027],["Barnaul",113,53.362,83.728,632372],["Sheffield",143,53.383,-1.466,556500],["Birkenhead",143,53.393,-3.015,325264],["Magnitogorsk",113,53.398,59.007,413351],["Liverpool",143,53.411,-2.978,496770],["Szczecin",107,53.429,14.553,395513],["Manchester",143,53.481,-2.237,568996],["Tolyatti",113,53.53,49.346,702879],["Edmonton",21,53.55,-113.469,1010899],["Hamburg-Mitte",46,53.55,10.017,301231],["Hamburg",46,53.551,9.993,1973896],["Wandsbek",46,53.583,10.083,411422],["Hamburg-Nord",46,53.589,9.984,315514],["Hrodna",10,53.676,23.829,363718],["Kingston upon Hull",143,53.745,-0.335,314018],["Novokuznetsk",113,53.758,87.136,539616],["Preston",143,53.763,-2.705,313332],["Bradford",143,53.794,-1.752,366187],["Leeds",143,53.796,-1.548,536280],["Minsk",10,53.9,27.567,1742124],["Mahilioŭ",10,53.909,30.34,352896],["Saransk",113,54.185,45.172,318841],["Tula",113,54.196,37.618,482873],["Ulyanovsk",113,54.328,48.387,626540],["Gdańsk",107,54.352,18.649,487371],["Kaluga",113,54.531,36.27,340851],["Belfast",143,54.597,-5.925,348005],["Ryazan’",113,54.627,39.704,538962],["Vilnius",78,54.689,25.28,542366],["Kaliningrad",113,54.706,20.511,475056],["Ufa",113,54.743,55.968,1120547],["Smolensk",113,54.778,32.051,330025],["Newcastle upon Tyne",143,54.973,-1.614,300125],["Omsk",113,54.992,73.369,1172070],["Novosibirsk",113,55.023,82.932,1612833],["Chelyabinsk",113,55.161,61.429,1202371],["Viciebsk",10,55.19,30.205,358927],["Kemerovo",113,55.354,86.104,558973],["Kurgan",113,55.449,65.343,309285],["Malmö",128,55.606,13.001,362133],["Copenhagen",32,55.676,12.566,1153615],["Naberezhnyye Chelny",113,55.737,52.42,509870],["Moscow",113,55.752,37.618,10381222],["Kazan",113,55.789,49.122,1243500],["Glasgow",143,55.865,-4.258,626410],["Edinburgh",143,55.952,-3.196,514990],["Krasnoyarsk",113,56.037,92.931,1090811],["Cheboksary",113,56.132,47.246,492331],["Vladimir",113,56.139,40.4,357024],["Nizhniy Novgorod",113,56.329,44.002,1259013],["Tomsk",113,56.5,84.982,574002],["Izhevsk",113,56.852,53.199,648213],["Yekaterinburg",113,56.857,60.615,1495066],["Tver",113,56.858,35.901,420065],["Riga",73,56.946,24.106,742572],["Ivanovo",113,57.0,40.973,406113],["Tyumen",113,57.152,65.527,768358],["Yaroslavl",113,57.63,39.874,608722],["Gothenburg",128,57.707,11.967,608462],["Nizhny Tagil",113,57.919,59.965,381116],["Perm",113,58.01,56.25,982419],["Kirov",113,58.598,49.658,507155],["Cherepovets",113,59.133,37.9,315738],["Vologda",113,59.224,39.884,312420],["Stockholm",128,59.329,18.069,1515017],["Tallinn",39,59.437,24.754,394024],["Oslo",99,59.913,10.746,1082575],["Saint Petersburg",113,59.939,30.314,5351935],["Krasnogvargeisky",113,59.973,30.476,337091],["Kalininskiy",113,59.997,30.39,504641],["Helsinki",41,60.17,24.935,658864],["Espoo",41,60.205,24.652,323910],["Surgut",113,61.258,73.418,300367],["Arkhangel’sk",113,64.546,40.552,349742]]};
+
+</script>
+<script>
+'use strict';
+
+/* Photo Albums - everything runs in this page. No network, no upload, no storage
+   outside the tab. The app only ever reads photos; it never writes to or deletes
+   anything on disk. */
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  photos: [],
+  events: [],
+  scanning: false,
+  stop: false,
+  chosenName: '',
+  skipped: 0,
+  failed: 0,
+  openEventId: null,
+  gridLimit: 300
+};
+
+/* ------------------------------------------------------------------ helpers */
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+  'August', 'September', 'October', 'November', 'December'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const fmtNum = (n) => n.toLocaleString('en-US');
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function partsOf(localISO) {
+  return {
+    y: +localISO.slice(0, 4),
+    m: +localISO.slice(5, 7),
+    d: +localISO.slice(8, 10),
+    hh: +localISO.slice(11, 13),
+    mm: +localISO.slice(14, 16)
+  };
+}
+
+function fmtDay(localISO) {
+  const p = partsOf(localISO);
+  return p.d + ' ' + MONTHS[p.m - 1] + ' ' + p.y;
+}
+
+function fmtDayShort(localISO) {
+  const p = partsOf(localISO);
+  return p.d + ' ' + MONTHS_SHORT[p.m - 1] + ' ' + p.y;
+}
+
+function fmtDayMonth(localISO) {
+  const p = partsOf(localISO);
+  return p.d + ' ' + MONTHS_SHORT[p.m - 1];
+}
+
+function fmtTime(localISO) {
+  const p = partsOf(localISO);
+  return pad2(p.hh) + ':' + pad2(p.mm);
+}
+
+function dateRangeLabel(startISO, endISO) {
+  const a = partsOf(startISO), b = partsOf(endISO);
+  if (startISO === endISO) return fmtDay(startISO);
+  if (a.y === b.y && a.m === b.m) return a.d + '\u2013' + b.d + ' ' + MONTHS[a.m - 1] + ' ' + a.y;
+  if (a.y === b.y) return a.d + ' ' + MONTHS_SHORT[a.m - 1] + ' \u2013 ' + b.d + ' ' + MONTHS_SHORT[b.m - 1] + ' ' + a.y;
+  return fmtDayShort(startISO) + ' \u2013 ' + fmtDayShort(endISO);
+}
+
+function dayGap(aISO, bISO) {
+  const a = Date.UTC(+aISO.slice(0, 4), +aISO.slice(5, 7) - 1, +aISO.slice(8, 10));
+  const b = Date.UTC(+bISO.slice(0, 4), +bISO.slice(5, 7) - 1, +bISO.slice(8, 10));
+  return Math.round((b - a) / 86400000);
+}
+
+function el(tag, attrs, kids) {
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    if (k === 'class') n.className = attrs[k];
+    else if (k === 'text') n.textContent = attrs[k];
+    else if (k === 'html') n.innerHTML = attrs[k];
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]);
+    else n.setAttribute(k, attrs[k]);
+  }
+  if (kids) for (const k of [].concat(kids)) if (k) n.appendChild(k);
+  return n;
+}
+
+function nextFrame() {
+  return new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+}
+
+function logLine(text) {
+  const ul = $('log');
+  const li = el('li', { text });
+  ul.appendChild(li);
+  while (ul.children.length > 40) ul.removeChild(ul.firstChild);
+  ul.scrollTop = ul.scrollHeight;
+}
+
+function setProgress(done, total, label) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  $('bar').style.width = pct + '%';
+  $('status').innerHTML = '<strong>' + fmtNum(done) + '</strong> of ' + fmtNum(total) +
+    ' photos read' + (label ? ' \u00b7 ' + label : '');
+}
+
+/* --------------------------------------------------------------- EXIF reader */
+
+function parseTiff(u8, start) {
+  const dv = new DataView(u8.buffer, u8.byteOffset + start, u8.length - start);
+  const bom = dv.getUint16(0, false);
+  const le = bom === 0x4949;
+  if (!le && bom !== 0x4d4d) return null;
+  if (dv.getUint16(2, le) !== 42) return null;
+  const out = {};
+
+  function ascii(off, count) {
+    let s = '';
+    for (let i = 0; i < count; i++) {
+      const c = u8[start + off + i];
+      if (c === 0) break;
+      s += String.fromCharCode(c);
+    }
+    return s.trim();
+  }
+  function rational(off) {
+    const n = dv.getUint32(off, le);
+    const d = dv.getUint32(off + 4, le);
+    return d ? n / d : 0;
+  }
+  function readIfd(ifdOff, sink) {
+    if (ifdOff <= 0 || ifdOff + 2 > dv.byteLength) return;
+    const n = dv.getUint16(ifdOff, le);
+    for (let i = 0; i < n; i++) {
+      const e = ifdOff + 2 + i * 12;
+      if (e + 12 > dv.byteLength) break;
+      const tag = dv.getUint16(e, le);
+      const type = dv.getUint16(e + 2, le);
+      const count = dv.getUint32(e + 4, le);
+      const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 }[type] || 0;
+      const total = size * count;
+      const valOff = total <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+      if (type === 2) sink[tag] = ascii(valOff, count);
+      else if (type === 3) sink[tag] = dv.getUint16(valOff, le);
+      else if (type === 4) sink[tag] = dv.getUint32(valOff, le);
+      else if (type === 5 && count === 3) sink[tag] = [rational(valOff), rational(valOff + 8), rational(valOff + 16)];
+      else if (type === 5) sink[tag] = rational(valOff);
+    }
+  }
+
+  const ifd0 = {};
+  readIfd(dv.getUint32(4, le), ifd0);
+  const exif = {};
+  if (ifd0[0x8769]) readIfd(ifd0[0x8769], exif);
+  const gps = {};
+  if (ifd0[0x8825]) readIfd(ifd0[0x8825], gps);
+
+  const raw = exif[0x9003] || exif[0x9004] || ifd0[0x0132] || '';
+  const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(raw);
+  if (m) out.localISO = m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6];
+  out.offset = exif[0x9011] || exif[0x9012] || '';
+  out.make = ifd0[0x010f] || '';
+  out.model = ifd0[0x0110] || '';
+  if (gps[2] && gps[4]) {
+    const toDeg = (v) => v[0] + v[1] / 60 + v[2] / 3600;
+    let lat = toDeg(gps[2]);
+    let lon = toDeg(gps[4]);
+    if (gps[1] === 'S') lat = -lat;
+    if (gps[3] === 'W') lon = -lon;
+    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      out.lat = lat; out.lon = lon;
+    }
+  }
+  return out;
+}
+
+async function readExif(file) {
+  const head = new Uint8Array(await file.slice(0, 192 * 1024).arrayBuffer());
+  if (head.length < 4 || head[0] !== 0xff || head[1] !== 0xd8) return null;
+  let off = 2;
+  let guard = 0;
+  while (off + 4 <= head.length && guard++ < 400) {
+    if (head[off] !== 0xff) { off++; continue; }
+    const marker = head[off + 1];
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { off += 2; continue; }
+    if (marker === 0xda) break;
+    const len = (head[off + 2] << 8) | head[off + 3];
+    if (marker === 0xe1 && len > 8) {
+      const s = off + 4;
+      if (head[s] === 0x45 && head[s + 1] === 0x78 && head[s + 2] === 0x69 && head[s + 3] === 0x66) {
+        try { return parseTiff(head, s + 6); } catch (e) { return null; }
+      }
+    }
+    off += 2 + len;
+  }
+  return null;
+}
+
+/* date in a file name, e.g. IMG_20241214_091233.jpg, 2024-12-14 09.12.33, PXL_20241214 */
+function dateFromName(name) {
+  const base = name.replace(/\.[a-z0-9]+$/i, '');
+  let m = /(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?:[-_ T.]?(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2}))?/.exec(base);
+  if (m) {
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return y + '-' + pad2(mo) + '-' + pad2(d) + 'T' +
+        pad2(m[4] ? +m[4] : 12) + ':' + pad2(m[5] ? +m[5] : 0) + ':' + pad2(m[6] ? +m[6] : 0);
+    }
+  }
+  m = /(20\d{2})[-_](\d{2})[-_](\d{2})/.exec(base);
+  return null;
+}
+
+/* --------------------------------------------------------- offline place names */
+
+const PLACE_INDEX = (function () {
+  const src = window.PLACES;
+  if (!src) return [];
+  return src.p.map((r) => ({ name: r[0], country: src.c[r[1]], lat: r[2], lon: r[3], pop: r[4] }));
+})();
+
+function haversine(aLat, aLon, bLat, bLon) {
+  const R = 6371;
+  const dLat = (bLat - aLat) * Math.PI / 180;
+  const dLon = (bLon - aLon) * Math.PI / 180;
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+/* nearest listed city, but only within a sane distance of it */
+function placeFor(lat, lon) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < PLACE_INDEX.length; i++) {
+    const p = PLACE_INDEX[i];
+    const d = haversine(lat, lon, p.lat, p.lon);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (!best) return null;
+  const limit = best.pop > 2000000 ? 70 : best.pop > 500000 ? 55 : 40;
+  if (bestD <= limit) return { city: best.name, country: best.country, km: bestD, exact: true };
+  if (bestD <= 250) return { city: best.name, country: best.country, km: bestD, exact: false };
+  return { city: null, country: null, km: bestD, exact: false };
+}
+
+function coordsLabel(lat, lon) {
+  const la = Math.abs(lat).toFixed(2) + '\u00b0' + (lat >= 0 ? 'N' : 'S');
+  const lo = Math.abs(lon).toFixed(2) + '\u00b0' + (lon >= 0 ? 'E' : 'W');
+  return la + ', ' + lo;
+}
+
+function placeLabel(place) {
+  if (!place) return '';
+  if (place.city && place.exact) return place.city + ', ' + place.country;
+  if (place.city) return 'Near ' + place.city + ', ' + place.country;
+  return place.coords || '';
+}
+
+/* ------------------------------------------------------------- image analysis */
+
+const HASH_W = 9, HASH_H = 8;
+
+function metricsFromCanvas(ctx) {
+  const { data } = ctx.getImageData(0, 0, 256, 256);
+  const gray = new Float32Array(256 * 256);
+  let sum = 0, dark = 0, bright = 0;
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    const g = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    gray[p] = g;
+    sum += g;
+    if (g < 10) dark++;
+    if (g > 245) bright++;
+  }
+  const n = 256 * 256;
+  const mean = sum / n;
+
+  /* sharpness: variance of the Laplacian */
+  let lapSum = 0, lapSq = 0, count = 0;
+  for (let y = 1; y < 255; y++) {
+    for (let x = 1; x < 255; x++) {
+      const i = y * 256 + x;
+      const v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - 256] - gray[i + 256];
+      lapSum += v; lapSq += v * v; count++;
+    }
+  }
+  const lapMean = lapSum / count;
+  const sharp = lapSq / count - lapMean * lapMean;
+
+  /* exposure: how far the average sits from mid grey, penalise blown or black areas */
+  const midPenalty = Math.min(1, Math.abs(mean - 128) / 128);
+  const clipPenalty = Math.min(1, (dark + bright) / n * 3.2);
+  const exposure = Math.max(0, 1 - 0.65 * midPenalty - 0.6 * clipPenalty);
+
+  /* difference hash, 9x8 */
+  const cell = 256 / HASH_W;
+  const small = new Float32Array(HASH_W * HASH_H);
+  for (let y = 0; y < HASH_H; y++) {
+    for (let x = 0; x < HASH_W; x++) {
+      let s = 0, c = 0;
+      const x0 = Math.floor(x * cell), x1 = Math.floor((x + 1) * cell);
+      const y0 = Math.floor(y * (256 / HASH_H)), y1 = Math.floor((y + 1) * (256 / HASH_H));
+      for (let yy = y0; yy < y1; yy += 2) {
+        for (let xx = x0; xx < x1; xx += 2) { s += gray[yy * 256 + xx]; c++; }
+      }
+      small[y * HASH_W + x] = s / Math.max(1, c);
+    }
+  }
+  let hash = '';
+  for (let y = 0; y < HASH_H; y++) {
+    let bits = 0;
+    for (let x = 0; x < HASH_W - 1; x++) {
+      bits = (bits << 1) | (small[y * HASH_W + x] < small[y * HASH_W + x + 1] ? 1 : 0);
+    }
+    hash += bits.toString(16).padStart(2, '0');
+  }
+  return { sharp, exposure, hash, mean };
+}
+
+function hamming(a, b) {
+  let d = 0;
+  for (let i = 0; i < a.length; i += 2) {
+    let v = parseInt(a.substr(i, 2), 16) ^ parseInt(b.substr(i, 2), 16);
+    while (v) { d += v & 1; v >>= 1; }
+  }
+  return d;
+}
+
+const IMAGE_RE = /\.(jpe?g|png|webp)$/i;
+
+async function analyseOne(entry) {
+  const file = await entry.getFile();
+  if (!file || !file.size) return null;
+  let bmp;
+  try {
+    bmp = await createImageBitmap(file);
+  } catch (e) {
+    return { failed: true, name: entry.name };
+  }
+  const photo = {
+    id: entry.name + '|' + file.size + '|' + file.lastModified,
+    name: entry.name,
+    path: entry.path || entry.name,
+    size: file.size,
+    getFile: entry.getFile,
+    width: bmp.width,
+    height: bmp.height
+  };
+
+  /* metrics on a 256x256 squash */
+  const mc = document.createElement('canvas');
+  mc.width = 256; mc.height = 256;
+  const mctx = mc.getContext('2d', { willReadFrequently: true });
+  mctx.drawImage(bmp, 0, 0, 256, 256);
+  const m = metricsFromCanvas(mctx);
+  photo.sharp = m.sharp;
+  photo.exposure = m.exposure;
+  photo.hash = m.hash;
+  photo.mean = m.mean;
+
+  /* thumbnail, cover-cropped. Kept small on purpose: a folder can hold tens of
+     thousands of photos and these are the only copy the page holds on to. */
+  const tw = 200, th = 150;
+  const tc = document.createElement('canvas');
+  tc.width = tw; tc.height = th;
+  const tctx = tc.getContext('2d');
+  const scale = Math.max(tw / bmp.width, th / bmp.height);
+  const dw = bmp.width * scale, dh = bmp.height * scale;
+  tctx.drawImage(bmp, (tw - dw) / 2, (th - dh) / 2, dw, dh);
+  const blob = await new Promise((res) => tc.toBlob(res, 'image/jpeg', 0.62));
+  photo.thumb = blob ? URL.createObjectURL(blob) : '';
+  if (bmp.close) bmp.close();
+
+  /* when was it taken, and where */
+  let exif = null;
+  try { exif = await readExif(file); } catch (e) { exif = null; }
+  if (exif && exif.localISO) {
+    photo.localISO = exif.localISO;
+    photo.dateSource = 'exif';
+  } else {
+    const fromName = dateFromName(entry.name);
+    if (fromName) { photo.localISO = fromName; photo.dateSource = 'name'; }
+    else {
+      const d = new Date(file.lastModified);
+      photo.localISO = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+        'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+      photo.dateSource = 'file';
+    }
+  }
+  if (exif && typeof exif.lat === 'number') {
+    photo.lat = exif.lat;
+    photo.lon = exif.lon;
+    photo.place = placeFor(exif.lat, exif.lon);
+    if (photo.place && !photo.place.city) photo.place.coords = coordsLabel(exif.lat, exif.lon);
+  }
+  photo.camera = exif && exif.model ? String(exif.model).trim() : '';
+  photo.day = photo.localISO.slice(0, 10);
+  photo.ts = Date.parse(photo.localISO + ((exif && exif.offset) ? exif.offset : ''));
+  if (!isFinite(photo.ts)) photo.ts = file.lastModified;
+  return photo;
+}
+
+/* ------------------------------------------------------------------- scanning */
+
+function showProgress(title) {
+  $('progressCard').classList.remove('hide');
+  $('progressTitle').textContent = title;
+  $('log').textContent = '';
+  $('stopBtn').classList.remove('hide');
+  $('bar').style.width = '0%';
+}
+
+async function runScan(entries, label) {
+  state.scanning = true;
+  state.stop = false;
+  $('pickCard').classList.add('hide');
+  $('summaryCard').classList.add('hide');
+  $('searchCard').classList.add('hide');
+  $('albumView').classList.add('hide');
+  $('outcome').textContent = '';
+  showProgress('Reading your photos');
+
+  const images = entries.filter((e) => IMAGE_RE.test(e.name));
+  const skipped = entries.length - images.length;
+  state.skipped = skipped;
+  logLine(fmtNum(entries.length) + ' files found \u00b7 ' + fmtNum(images.length) + ' photos to read' +
+    (skipped ? ' \u00b7 ' + fmtNum(skipped) + ' other files ignored' : ''));
+
+  const photos = [];
+  let failed = 0;
+  const BATCH = 16;
+  const started = Date.now();
+
+  for (let i = 0; i < images.length; i += BATCH) {
+    if (state.stop) { logLine('Stopped. Using the ' + fmtNum(photos.length) + ' photos read so far.'); break; }
+    const slice = images.slice(i, i + BATCH);
+    const results = await Promise.all(slice.map((e) => analyseOne(e).catch(() => ({ failed: true, name: e.name }))));
+    for (const r of results) {
+      if (!r) continue;
+      if (r.failed) { failed++; continue; }
+      photos.push(r);
+    }
+    setProgress(Math.min(images.length, i + BATCH), images.length,
+      Math.round((i + BATCH) / Math.max(1, images.length) * 100) + '% \u00b7 ' + slice[slice.length - 1].name);
+    await nextFrame();
+  }
+
+  state.photos = photos;
+  state.failed = failed;
+  if (failed) logLine(fmtNum(failed) + ' files could not be opened by this browser and were left alone.');
+  const secs = Math.round((Date.now() - started) / 1000);
+  logLine('Done in ' + secs + 's.');
+  $('progressTitle').textContent = 'Finished reading';
+  $('stopBtn').classList.add('hide');
+  state.scanning = false;
+
+  buildEvents();
+  renderSummary();
+}
+
+/* ------------------------------------------------------------------ grouping */
+
+const THEME_WORDS = ['birthday', 'wedding', 'graduation', 'party', 'braai', 'holiday', 'vacation',
+  'trip', 'funeral', 'christening', 'honeymoon', 'concert', 'church', 'school', 'matric', 'reunion',
+  'baby', 'shower', 'camp', 'conference', 'festival', 'safari', 'hike', 'hiking', 'beach', 'family',
+  'easter', 'christmas', 'newyear', 'lobola', 'umembeso', 'imbizo', 'sports', 'game', 'games',
+  'market', 'shoot', 'photoshoot', 'dance', 'netball', 'soccer', 'rugby', 'tourism', 'vacation',
+  'thanksgiving', 'diwali', 'eid', 'ramadan', 'matricdance', 'memorial', 'anniversary', 'date'];
+
+/* names a camera gives its files say nothing about the event */
+const CAMERA_WORDS = new Set(['img', 'image', 'dsc', 'dscf', 'dscn', 'pxl', 'vid', 'mvimg', 'gopr',
+  'gopro', 'dcim', 'photo', 'screenshot', 'export', 'untitled', 'copy', 'edited', 'edit', 'final',
+  'sam', 'samsung', 'pixel', 'oneplus', 'huawei', 'redmi', 'xiaomi', 'camera', 'file', 'new',
+  'whatsapp', 'signal', 'telegram', 'messenger', 'snapchat', 'instagram', 'download', 'downloads',
+  'received', 'saved', 'scaled', 'resized', 'thumb', 'thumbnail', 'backup']);
+
+function wordsOf(name) {
+  const base = name.replace(/\.[a-z0-9]+$/i, '');
+  return base.split(/[^A-Za-z]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w) &&
+    !/^20\d\d$/.test(w) && !CAMERA_WORDS.has(w.toLowerCase()));
+}
+
+function themeOf(photos) {
+  const labels = new Map();
+  for (const p of photos) {
+    const ws = wordsOf(p.name);
+    if (!ws.length) continue;
+    const label = ws.slice(0, 3).join(' ').toLowerCase();
+    labels.set(label, (labels.get(label) || 0) + 1);
+  }
+  let best = null, bestN = 0;
+  for (const [label, n] of labels) {
+    const parts = label.split(' ');
+    const hasTheme = parts.some((w) => THEME_WORDS.includes(w));
+    const share = n / photos.length;
+    if (!hasTheme && (share < 0.6 || parts.length > 1)) continue;
+    if (n > bestN) { best = label; bestN = n; }
+  }
+  if (!best) return null;
+  return { display: best, share: bestN / photos.length };
+}
+
+function buildEvents() {
+  const photos = state.photos.slice().sort((a, b) => a.ts - b.ts);
+  if (!photos.length) { state.events = []; return; }
+
+  /* days first */
+  const dayMap = new Map();
+  for (const p of photos) {
+    if (!dayMap.has(p.day)) dayMap.set(p.day, []);
+    dayMap.get(p.day).push(p);
+  }
+  const days = [...dayMap.keys()].sort().map((day) => {
+    const list = dayMap.get(day);
+    const withGps = list.filter((p) => typeof p.lat === 'number');
+    let place = null, lat = null, lon = null;
+    if (withGps.length) {
+      lat = withGps.reduce((s, p) => s + p.lat, 0) / withGps.length;
+      lon = withGps.reduce((s, p) => s + p.lon, 0) / withGps.length;
+      place = placeFor(lat, lon);
+      if (place && !place.city) place.coords = coordsLabel(lat, lon);
+    }
+    return { day, photos: list, place, lat, lon };
+  });
+
+  /* then trips: consecutive days, or the same place */
+  const events = [];
+  let cur = null;
+  for (const d of days) {
+    let join = false;
+    if (cur) {
+      const gap = dayGap(cur.days[cur.days.length - 1].day, d.day);
+      const last = cur.days[cur.days.length - 1];
+      const samePlace = last.lat != null && d.lat != null && haversine(last.lat, last.lon, d.lat, d.lon) < 150;
+      const noPlace = last.lat == null || d.lat == null;
+      join = gap <= 1 && (samePlace || noPlace);
+    }
+    if (join) cur.days.push(d);
+    else { cur = { days: [d] }; events.push(cur); }
+  }
+
+  /* name, cover, burst collapse */
+  for (const ev of events) {
+    const all = [];
+    for (const d of ev.days) all.push(...d.photos);
+    all.sort((a, b) => a.ts - b.ts);
+    ev.photos = all;
+    ev.start = ev.days[0].day;
+    ev.end = ev.days[ev.days.length - 1].day;
+    const gps = all.filter((p) => typeof p.lat === 'number');
+    ev.lat = gps.length ? gps.reduce((s, p) => s + p.lat, 0) / gps.length : null;
+    ev.lon = gps.length ? gps.reduce((s, p) => s + p.lon, 0) / gps.length : null;
+    ev.place = gps.length ? placeFor(ev.lat, ev.lon) : null;
+    if (ev.place && !ev.place.city) ev.place.coords = coordsLabel(ev.lat, ev.lon);
+    if (!ev.place) {
+      for (const d of ev.days) if (d.place) { ev.place = d.place; break; }
+    }
+    ev.theme = themeOf(all);
+    ev.id = 'ev-' + ev.start + '-' + ev.end;
+    collapseBursts(ev);
+    ev.title = ev.theme ? humanise(ev.theme.display) : dateRangeLabel(ev.start, ev.end);
+  }
+  state.events = events;
+}
+
+function humanise(word) {
+  const s = word.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/* one best shot per burst or near-duplicate group */
+function collapseBursts(ev) {
+  const list = ev.photos;
+  let sharpMax = 1;
+  for (const p of list) if (p.sharp > sharpMax) sharpMax = p.sharp;
+  for (const p of list) {
+    p.score = 0.65 * Math.log1p(p.sharp) / Math.log1p(sharpMax) + 0.35 * p.exposure;
+    p.group = null;
+    p.kept = true;
+    p.dropReason = '';
+  }
+  const groups = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    let joined = null;
+    for (let g = groups.length - 1; g >= 0 && g >= groups.length - 12; g--) {
+      const grp = groups[g];
+      const lastT = grp.photos[grp.photos.length - 1].ts;
+      const dt = (p.ts - lastT) / 1000;
+      /* only the tail of the group is compared, and a group stops growing, so a
+         folder full of identical frames stays linear instead of quadratic */
+      let minD = 99;
+      const from = Math.max(0, grp.photos.length - 6);
+      for (let qi = from; qi < grp.photos.length; qi++) minD = Math.min(minD, hamming(p.hash, grp.photos[qi].hash));
+      if ((dt <= 10 && minD <= 14) || minD <= 5) { joined = grp; break; }
+    }
+    if (joined && joined.photos.length >= 60) joined = null;
+    if (joined) { joined.photos.push(p); p.group = joined.id; }
+    else { const g = { id: 'g' + groups.length, photos: [p] }; groups.push(g); p.group = g.id; }
+  }
+  ev.groups = groups.length;
+  ev.dropped = 0;
+  for (const g of groups) {
+    if (g.photos.length < 2) continue;
+    let best = g.photos[0];
+    for (const p of g.photos) if (p.score > best.score) best = p;
+    for (const p of g.photos) {
+      if (p !== best) { p.kept = false; p.dropReason = 'similar'; ev.dropped++; }
+    }
+  }
+  ev.keptPhotos = ev.photos.filter((p) => p.kept);
+  ev.cover = ev.keptPhotos.reduce((a, b) => (b.score > a.score ? b : a), ev.keptPhotos[0] || ev.photos[0]);
+}
+
+/* ------------------------------------------------------------------ summary */
+
+function renderSummary() {
+  const photos = state.photos;
+  const events = state.events;
+  const days = new Set(photos.map((p) => p.day)).size;
+  const dropped = events.reduce((s, e) => s + e.dropped, 0);
+  const withPlace = photos.filter((p) => p.place && p.place.city).length;
+  const fromExif = photos.filter((p) => p.dateSource === 'exif').length;
+
+  $('summaryCard').classList.remove('hide');
+  $('summaryLead').textContent = photos.length
+    ? 'Read ' + fmtNum(photos.length) + ' photos and sorted them into ' + fmtNum(events.length) +
+      ' album' + (events.length === 1 ? '' : 's') + '.'
+    : 'No photos could be read from what you chose.';
+  const stats = $('stats');
+  stats.textContent = '';
+  const add = (label, value) => stats.appendChild(el('li', { html: '<b>' + value + '</b>' + label }));
+  add('photos', fmtNum(photos.length));
+  add('days', fmtNum(days));
+  add('albums', fmtNum(events.length));
+  add('similar shots dropped', fmtNum(dropped));
+  add('dates from the photo', fmtNum(fromExif));
+  add('with a known place', fmtNum(withPlace));
+
+  const notes = [];
+  if (!photos.length) notes.push('Nothing readable. Try a folder of .jpg, .png or .webp files.');
+  if (photos.length && events.length > 40) notes.push('That is a lot of albums: use the box below to jump to one.');
+  if (photos.length && dropped === 0) notes.push('No bursts or duplicates were found in this set.');
+  if (state.failed) notes.push(fmtNum(state.failed) + ' file' + (state.failed === 1 ? '' : 's') + ' could not be opened by this browser (often .heic from an iPhone). They were skipped, not touched.');
+  if (notes.length) {
+    $('outcome').textContent = '';
+    for (const n of notes) $('outcome').appendChild(el('div', { class: 'banner warn', html: '<p>' + n + '</p>' }));
+  }
+
+  if (photos.length) {
+    $('searchCard').classList.remove('hide');
+    renderEvents(state.events);
+  }
+}
+
+function eventMeta(ev) {
+  const bits = [dateRangeLabel(ev.start, ev.end)];
+  const place = placeLabel(ev.place);
+  if (place) bits.push(place);
+  bits.push(ev.days.length + (ev.days.length === 1 ? ' day' : ' days'));
+  bits.push(fmtNum(ev.keptPhotos.length) + ' of ' + fmtNum(ev.photos.length) + ' kept');
+  return bits.join(' \u00b7 ');
+}
+
+function renderEvents(events) {
+  const ul = $('eventList');
+  ul.textContent = '';
+  if (!events.length) {
+    ul.appendChild(el('li', { class: 'muted', text: 'Nothing matched. Try a place, a month or a year, or clear the box.' }));
+    return;
+  }
+  const big = events.filter((ev) => ev.keptPhotos.length >= 3);
+  const small = events.filter((ev) => ev.keptPhotos.length < 3);
+  for (const ev of big) ul.appendChild(eventItem(ev));
+  if (small.length) {
+    const wrapLi = el('li', {});
+    const label = 'Show ' + fmtNum(small.length) + ' smaller day' + (small.length === 1 ? '' : 's') + ' (1\u20132 photos)';
+    const btn = el('button', { class: 'secondary', type: 'button', style: 'width:100%', text: label });
+    const holder = el('ul', { class: 'events hide' });
+    for (const ev of small) holder.appendChild(eventItem(ev));
+    btn.addEventListener('click', () => {
+      holder.classList.toggle('hide');
+      btn.textContent = holder.classList.contains('hide') ? label : 'Hide the smaller days';
+    });
+    wrapLi.appendChild(btn);
+    wrapLi.appendChild(holder);
+    ul.appendChild(wrapLi);
+  }
+}
+
+function eventItem(ev) {
+  const img = el('img', { alt: '', src: ev.cover ? ev.cover.thumb : '', loading: 'lazy' });
+  return el('li', {}, [
+    el('button', { class: 'event', type: 'button', onclick: () => openEvent(ev.id) }, [
+      img,
+      el('div', { class: 'txt' }, [
+        el('p', { class: 't', text: ev.title }),
+        el('p', { class: 'm', text: eventMeta(ev) }),
+        ev.dropped ? el('p', { class: 'b', text: fmtNum(ev.dropped) + ' near-duplicate shot' + (ev.dropped === 1 ? '' : 's') + ' left out' }) : null
+      ])
+    ])
+  ]);
+}
+
+/* --------------------------------------------------------------------- wiring */
+
+async function walkDir(dir, prefix, out, depth) {
+  for await (const [name, handle] of dir.entries()) {
+    if (name.startsWith('.')) continue;
+    if (handle.kind === 'file') {
+      out.push({ name, path: prefix + name, handle, getFile: () => handle.getFile() });
+    } else if (handle.kind === 'directory' && depth < 4) {
+      await walkDir(handle, prefix + name + '/', out, depth + 1);
+    }
+  }
+  return out;
+}
+
+$('pickFolder').addEventListener('click', async () => {
+  if (state.scanning) return;
+  if (!window.showDirectoryPicker) {
+    $('outcome').textContent = '';
+    $('outcome').appendChild(el('div', {
+      class: 'banner warn',
+      html: '<p>This browser cannot open a whole folder. Use <strong>Choose photos</strong> instead, or open this page in Chrome, Edge or Safari on a computer.</p>'
+    }));
+    return;
+  }
+  let dir;
+  try {
+    dir = await window.showDirectoryPicker({ mode: 'read', id: 'photo-albums', startIn: 'pictures' });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    $('outcome').textContent = '';
+    $('outcome').appendChild(el('div', { class: 'banner bad', html: '<p>That folder could not be opened: ' + (e && e.message ? e.message : 'unknown reason') + '</p>' }));
+    return;
+  }
+  $('folderNote').classList.remove('empty');
+  $('folderNote').textContent = 'Reading "' + dir.name + '" and everything inside it. Nothing is copied or changed.';
+  const entries = [];
+  try {
+    await walkDir(dir, '', entries, 0);
+  } catch (e) {
+    $('outcome').textContent = '';
+    $('outcome').appendChild(el('div', { class: 'banner bad', html: '<p>Could not list that folder: ' + (e && e.message ? e.message : 'unknown reason') + '</p>' }));
+    return;
+  }
+  if (!entries.length) {
+    $('folderNote').textContent = 'That folder looks empty.';
+    return;
+  }
+  await runScan(entries, dir.name);
+});
+
+$('fileInput').addEventListener('change', async (ev) => {
+  const files = [...ev.target.files];
+  if (!files.length) return;
+  const entries = files.map((f) => ({ name: f.name, path: f.name, getFile: async () => f }));
+  $('folderNote').classList.remove('empty');
+  $('folderNote').textContent = fmtNum(files.length) + ' photo' + (files.length === 1 ? '' : 's') + ' chosen from the gallery.';
+  await runScan(entries, 'gallery');
+});
+
+$('stopBtn').addEventListener('click', () => { state.stop = true; });
+
+</script>
+<script>
+'use strict';
+
+/* Album view, page previews, the PDF writer and the plain-language box.
+   Everything here is local: no library, no network, no service. */
+
+/* ------------------------------------------------------------------- helpers */
+
+function eventById(id) { return state.events.find((e) => e.id === id); }
+
+function slug(s) {
+  return (s || 'album').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'album';
+}
+
+function photoCaption(p) {
+  const bits = [fmtDay(p.day)];
+  if (p.localISO) bits[0] = fmtDay(p.day) + ', ' + fmtTime(p.localISO);
+  const pl = placeLabel(p.place);
+  if (pl) bits.push(pl);
+  return bits.join(' \u00b7 ');
+}
+
+function eventPlaceLine(ev) {
+  const pl = placeLabel(ev.place);
+  return pl || 'Place not recorded in the photos';
+}
+
+/* ---------------------------------------------------------------- album view */
+
+function openEvent(id) {
+  const ev = eventById(id);
+  if (!ev) return;
+  state.openEventId = id;
+  state.gridLimit = 300;
+  $('albumView').classList.remove('hide');
+  $('albumTitle').value = ev.title;
+  $('pdfNote').textContent = '';
+  renderAlbum(ev);
+  $('albumView').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderAlbum(ev) {
+  const kept = ev.keptPhotos;
+  $('albumMeta').textContent = [dateRangeLabel(ev.start, ev.end), eventPlaceLine(ev),
+    fmtNum(kept.length) + ' photos', fmtNum(ev.photos.length - kept.length) + ' similar shots left out'
+  ].join(' \u00b7 ');
+
+  const grid = $('albumGrid');
+  grid.textContent = '';
+  const shown = Math.min(ev.keptPhotos.length, state.gridLimit);
+  let n = 0;
+  for (const p of ev.photos) {
+    if (!p.kept) continue;
+    if (n >= shown) break;
+    n++;
+    const isCover = ev.cover && p.id === ev.cover.id;
+    const cell = el('div', { class: 'cell', 'data-id': p.id }, [
+      el('img', { src: p.thumb, alt: '', loading: n <= 60 ? 'eager' : 'lazy' }),
+      el('span', { class: 'no', text: String(n) }),
+      isCover ? el('span', { class: 'cover', text: 'COVER' }) : null,
+      el('div', { class: 'tools' }, [
+        el('button', { type: 'button', text: isCover ? 'Cover' : 'Make cover', onclick: () => { ev.cover = p; renderAlbum(ev); } }),
+        el('button', { type: 'button', text: 'Leave out', onclick: () => { p.kept = false; p.dropReason = 'chosen'; ev.keptPhotos = ev.photos.filter((x) => x.kept); if (ev.cover === p) ev.cover = ev.keptPhotos[0]; renderAlbum(ev); } })
+      ])
+    ]);
+    cell.querySelector('img').addEventListener('click', () => openLightbox(ev, p));
+    grid.appendChild(cell);
+  }
+  if (!kept.length) {
+    grid.appendChild(el('p', { class: 'muted', text: 'Every photo in this album is left out. Reload the folder to start again.' }));
+  } else if (kept.length > shown) {
+    grid.appendChild(el('button', {
+      class: 'secondary', type: 'button', style: 'grid-column:1/-1',
+      text: 'Show ' + fmtNum(Math.min(300, kept.length - shown)) + ' more of the ' + fmtNum(kept.length) + ' photos',
+      onclick: () => { state.gridLimit = shown + 300; renderAlbum(ev); }
+    }));
+  }
+
+  const dropped = ev.photos.filter((p) => !p.kept);
+  const holder = $('droppedWrap');
+  holder.textContent = '';
+  if (dropped.length) {
+    const label = 'Show the ' + fmtNum(dropped.length) + ' shot' + (dropped.length === 1 ? '' : 's') + ' left out';
+    const btn = el('button', { class: 'secondary', type: 'button', style: 'margin-top:16px', text: label });
+    const box = el('div', { class: 'grid hide', style: 'margin-top:12px' });
+    for (const p of dropped) {
+      box.appendChild(el('div', { class: 'cell dropped' }, [
+        el('img', { src: p.thumb, alt: '', loading: 'lazy' }),
+        el('div', { class: 'tools' }, [
+          el('button', {
+            type: 'button', text: 'Put back',
+            onclick: () => { p.kept = true; p.dropReason = ''; ev.keptPhotos = ev.photos.filter((x) => x.kept); renderAlbum(ev); }
+          })
+        ])
+      ]));
+    }
+    btn.addEventListener('click', () => {
+      box.classList.toggle('hide');
+      btn.textContent = box.classList.contains('hide') ? label : 'Hide the shots left out';
+    });
+    holder.appendChild(btn);
+    holder.appendChild(box);
+  }
+
+  renderPagePreview(ev);
+}
+
+function renderPagePreview(ev) {
+  const wrap = $('pagePreview');
+  wrap.textContent = '';
+  const kept = ev.keptPhotos;
+  const pages = Math.max(1, kept.length);
+  $('pagesLead').textContent = 'The album has ' + fmtNum(pages + 1) + ' pages: a cover, then one photo per page in date order. ' +
+    'The PDF is exactly these pages, at A4 landscape size.';
+
+  wrap.appendChild(pageCoverEl(ev));
+
+  const show = Math.min(kept.length, 6);
+  for (let i = 0; i < show; i++) {
+    wrap.appendChild(pagePhotoEl(ev, kept[i], i + 2, pages + 1));
+  }
+  if (kept.length > show) {
+    wrap.appendChild(el('p', { class: 'muted', text: '+' + fmtNum(kept.length - show) + ' more pages in the PDF.' }));
+  }
+}
+
+function pageCoverEl(ev) {
+  return el('div', { class: 'pg cover' }, [
+    el('div', { class: 'sheet' }, [
+      el('div', {}, [
+        el('div', { class: 'ct', text: ev.title }),
+        el('div', { class: 'cm', text: (ev.title === dateRangeLabel(ev.start, ev.end) ? '' : dateRangeLabel(ev.start, ev.end) + ' \u00b7 ') + eventPlaceLine(ev) })
+      ]),
+      el('div', { class: 'photo' }, [el('img', { src: ev.cover ? ev.cover.thumb : '', alt: '' })]),
+      el('div', { class: 'cap' }, [
+        el('span', { text: fmtNum(ev.keptPhotos.length) + ' photos' }),
+        el('span', { text: '1' })
+      ])
+    ])
+  ]);
+}
+
+function pagePhotoEl(ev, p, pageNo, total) {
+  return el('div', { class: 'pg' }, [
+    el('div', { class: 'sheet' }, [
+      el('div', { class: 'photo' }, [el('img', { src: p.thumb, alt: '' })]),
+      el('div', { class: 'cap' }, [
+        el('span', { text: photoCaption(p) }),
+        el('span', { text: pageNo + ' / ' + total })
+      ])
+    ])
+  ]);
+}
+
+/* ------------------------------------------------------------------ lightbox */
+
+function openLightbox(ev, photo) {
+  const kept = ev.keptPhotos;
+  let idx = kept.findIndex((p) => p.id === photo.id);
+  if (idx < 0) idx = 0;
+
+  const img = el('img', { alt: '' });
+  const cap = el('div', { class: 'cap' });
+  const coverBtn = el('button', { type: 'button', text: 'Make this the cover' });
+  const dropBtn = el('button', { type: 'button', text: 'Leave this photo out' });
+  coverBtn.addEventListener('click', () => {
+    ev.cover = kept[idx];
+    close();
+    renderAlbum(ev);
+  });
+  dropBtn.addEventListener('click', () => {
+    const p = kept[idx];
+    p.kept = false;
+    p.dropReason = 'chosen';
+    ev.keptPhotos = ev.photos.filter((x) => x.kept);
+    if (ev.cover === p) ev.cover = ev.keptPhotos[0];
+    close();
+    renderAlbum(ev);
+  });
+  const box = el('div', { class: 'lb', role: 'dialog', 'aria-label': 'Photo' }, [
+    el('button', { class: 'x', type: 'button', text: 'Close', onclick: close }),
+    el('button', { class: 'nav prev', type: 'button', text: '\u2039', 'aria-label': 'Previous', onclick: () => go(-1) }),
+    img,
+    el('button', { class: 'nav next', type: 'button', text: '\u203a', 'aria-label': 'Next', onclick: () => go(1) }),
+    el('div', { class: 'lb-actions' }, [coverBtn, dropBtn]),
+    cap
+  ]);
+  function show() {
+    const p = kept[idx];
+    img.src = p.thumb;
+    cap.textContent = photoCaption(p) + ' \u00b7 ' + (idx + 1) + ' of ' + kept.length;
+  }
+  function go(d) { idx = (idx + d + kept.length) % kept.length; show(); }
+  function close() { box.remove(); document.removeEventListener('keydown', key); }
+  function key(e) {
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowRight') go(1);
+    if (e.key === 'ArrowLeft') go(-1);
+  }
+  document.addEventListener('keydown', key);
+  box.addEventListener('click', (e) => { if (e.target === box) close(); });
+  show();
+  document.body.appendChild(box);
+}
+
+$('backBtn').addEventListener('click', () => {
+  $('albumView').classList.add('hide');
+  $('searchCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+$('albumTitle').addEventListener('input', (e) => {
+  const ev = eventById(state.openEventId);
+  if (ev) ev.title = e.target.value;
+});
+
+/* --------------------------------------------------------------- the PDF writer
+   A small, honest PDF writer: page tree, Helvetica text and one JPEG image per
+   page, embedded straight into the file. No library, no server. */
+
+function Pdf() {
+  this.chunks = [];
+  this.len = 0;
+  this.offsets = [];
+  this.bytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a]));
+  this.bytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+}
+Pdf.prototype.bytes = function (u8) { this.chunks.push(u8); this.len += u8.length; };
+Pdf.prototype.text = function (s) {
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    b[i] = c < 256 ? c : 63;
+  }
+  this.bytes(b);
+};
+Pdf.prototype.obj = function (body) {
+  this.offsets.push(this.len);
+  this.text((this.offsets.length) + ' 0 obj\n' + body + '\nendobj\n');
+};
+Pdf.prototype.stream = function (dict, u8) {
+  this.offsets.push(this.len);
+  this.text((this.offsets.length) + ' 0 obj\n<< ' + dict + ' /Length ' + u8.length + ' >>\nstream\n');
+  this.bytes(u8);
+  this.text('\nendstream\nendobj\n');
+};
+Pdf.prototype.blob = function () {
+  const xref = this.len;
+  let s = 'xref\n0 ' + (this.offsets.length + 1) + '\n0000000000 65535 f \n';
+  for (const o of this.offsets) s += String(o).padStart(10, '0') + ' 00000 n \n';
+  s += 'trailer\n<< /Size ' + (this.offsets.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  this.text(s);
+  return new Blob(this.chunks, { type: 'application/pdf' });
+};
+
+function pdfSafe(s) {
+  const map = { '\u2018': 0x91, '\u2019': 0x92, '\u201c': 0x93, '\u201d': 0x94, '\u2022': 0x95,
+    '\u2013': 0x96, '\u2014': 0x97, '\u2026': 0x85, '\u00a0': 0x20 };
+  return String(s == null ? '' : s)
+    .replace(/[\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u2026\u00a0]/g, (m) => String.fromCharCode(map[m]))
+    .replace(/[\\()]/g, (m) => '\\' + m);
+}
+
+const PAGE_W = 841.89, PAGE_H = 595.28;
+
+async function jpegForPdf(photo, maxEdge) {
+  const file = await photo.getFile();
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
+  const cw = Math.max(1, Math.round(bmp.width * s));
+  const ch = Math.max(1, Math.round(bmp.height * s));
+  const c = document.createElement('canvas');
+  c.width = cw; c.height = ch;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.drawImage(bmp, 0, 0, cw, ch);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { bytes, w: cw, h: ch };
+}
+
+function fitBox(iw, ih, bx, by, bw, bh) {
+  const s = Math.min(bw / iw, bh / ih);
+  const w = iw * s, h = ih * s;
+  return { x: bx + (bw - w) / 2, y: by + (bh - h) / 2, w, h };
+}
+
+function coverStream(ev, img, title) {
+  const L = [];
+  L.push('0.067 0.086 0.110 rg');
+  L.push('0 0 ' + PAGE_W + ' ' + PAGE_H + ' re f');
+  if (img) {
+    const f = fitBox(img.w, img.h, 56, 74, PAGE_W - 112, 330);
+    L.push('q ' + f.w.toFixed(2) + ' 0 0 ' + f.h.toFixed(2) + ' ' + f.x.toFixed(2) + ' ' + f.y.toFixed(2) + ' cm /Im0 Do Q');
+  }
+  L.push('BT /F2 34 Tf 1 1 1 rg 56 470 Td (' + pdfSafe(title) + ') Tj ET');
+  const sub = (title === dateRangeLabel(ev.start, ev.end) ? '' : dateRangeLabel(ev.start, ev.end) + '  \u00b7  ') + eventPlaceLine(ev);
+  L.push('BT /F1 14 Tf 0.72 0.78 0.85 rg 56 442 Td (' + pdfSafe(sub) + ') Tj ET');
+  L.push('BT /F1 11 Tf 0.55 0.62 0.70 rg 56 418 Td (' +
+    pdfSafe(fmtNum(ev.keptPhotos.length) + ' photos' + (ev.photos.length > ev.keptPhotos.length ? ', ' + fmtNum(ev.photos.length - ev.keptPhotos.length) + ' near-duplicates left out' : '')) + ') Tj ET');
+  L.push('BT /F1 8.5 Tf 0.45 0.52 0.60 rg 56 42 Td (Made in the browser. The photos never left the device.) Tj ET');
+  return L.join('\n');
+}
+
+function contentsStream(ev) {
+  const L = [];
+  L.push('BT /F2 22 Tf 0.07 0.09 0.11 rg 56 512 Td (Contents) Tj ET');
+  let y = 470;
+  const rows = ev.days.slice(0, 26);
+  for (const d of rows) {
+    const kept = d.photos.filter((p) => p.kept).length;
+    const place = placeLabel(d.place) || 'Place not recorded';
+    L.push('BT /F1 11.5 Tf 0.12 0.16 0.20 rg 56 ' + y + ' Td (' + pdfSafe(fmtDay(d.day)) + ') Tj ET');
+    L.push('BT /F1 11.5 Tf 0.35 0.40 0.47 rg 220 ' + y + ' Td (' + pdfSafe(place) + ') Tj ET');
+    L.push('BT /F1 11.5 Tf 0.35 0.40 0.47 rg 640 ' + y + ' Td (' + pdfSafe(fmtNum(kept) + ' photo' + (kept === 1 ? '' : 's')) + ') Tj ET');
+    y -= 24;
+  }
+  if (ev.days.length > rows.length) {
+    L.push('BT /F1 10 Tf 0.45 0.52 0.60 rg 56 ' + y + ' Td (' + pdfSafe('and ' + (ev.days.length - rows.length) + ' more days') + ') Tj ET');
+  }
+  return L.join('\n');
+}
+
+function photoStream(ev, p, pageNo, total) {
+  const L = [];
+  const f = fitBox(p._pdf.w, p._pdf.h, 40, 96, PAGE_W - 80, 430);
+  L.push('q ' + f.w.toFixed(2) + ' 0 0 ' + f.h.toFixed(2) + ' ' + f.x.toFixed(2) + ' ' + f.y.toFixed(2) + ' cm /Im0 Do Q');
+  L.push('BT /F1 8.5 Tf 0.55 0.62 0.70 rg 40 562 Td (' + pdfSafe(ev.title) + ') Tj ET');
+  L.push('BT /F1 11.5 Tf 0.12 0.16 0.20 rg 40 66 Td (' + pdfSafe(photoCaption(p)) + ') Tj ET');
+  const label = pageNo + ' / ' + total;
+  L.push('BT /F1 10 Tf 0.55 0.62 0.70 rg ' + (PAGE_W - 40 - label.length * 5.2).toFixed(2) + ' 66 Td (' + pdfSafe(label) + ') Tj ET');
+  return L.join('\n');
+}
+
+async function buildPdf(ev, onProgress) {
+  const kept = ev.keptPhotos.slice();
+  const pages = [];
+
+  const coverImg = ev.cover ? await jpegForPdf(ev.cover, 1600) : null;
+  pages.push({ stream: coverStream(ev, coverImg, ev.title), img: coverImg });
+
+  if (ev.days.length > 1) pages.push({ stream: contentsStream(ev), img: null });
+
+  const total = kept.length + pages.length;
+  for (let i = 0; i < kept.length; i++) {
+    const p = kept[i];
+    const img = await jpegForPdf(p, 1600);
+    p._pdf = img;
+    pages.push({ stream: null, img, photo: p, pageNo: pages.length + 1, total });
+    if (onProgress) onProgress(i + 1, kept.length);
+  }
+  for (const pg of pages) {
+    if (pg.photo) pg.stream = photoStream(ev, pg.photo, pg.pageNo, pg.total);
+  }
+
+  /* object numbers: 1 catalog, 2 pages, 3 F1, 4 F2, then 2 or 3 per page */
+  let next = 5;
+  for (const pg of pages) {
+    pg.pageId = next++;
+    pg.contentId = next++;
+    pg.imgId = pg.img ? next++ : 0;
+  }
+
+  const pdf = new Pdf();
+  pdf.obj('<< /Type /Catalog /Pages 2 0 R >>');
+  pdf.obj('<< /Type /Pages /Kids [' + pages.map((p) => p.pageId + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
+  pdf.obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  pdf.obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+
+  for (const pg of pages) {
+    const xobj = pg.imgId ? ' /XObject << /Im0 ' + pg.imgId + ' 0 R >>' : '';
+    pdf.obj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PAGE_W + ' ' + PAGE_H + '] ' +
+      '/Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + xobj + ' >> /Contents ' + pg.contentId + ' 0 R >>');
+    const cs = pg.stream;
+    const enc = new Uint8Array(cs.length);
+    for (let i = 0; i < cs.length; i++) { const c = cs.charCodeAt(i); enc[i] = c < 256 ? c : 63; }
+    pdf.stream('', enc);
+    if (pg.imgId) {
+      pdf.stream('/Type /XObject /Subtype /Image /Width ' + pg.img.w + ' /Height ' + pg.img.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', pg.img.bytes);
+    }
+  }
+  return pdf.blob();
+}
+
+$('pdfBtn').addEventListener('click', async () => {
+  const ev = eventById(state.openEventId);
+  if (!ev || !ev.keptPhotos.length) return;
+  const btn = $('pdfBtn');
+  btn.disabled = true;
+  btn.textContent = 'Building the PDF\u2026';
+  $('pdfNote').textContent = '';
+  try {
+    const blob = await buildPdf(ev, (i, n) => {
+      btn.textContent = 'Building page ' + i + ' of ' + n + '\u2026';
+    });
+    const url = URL.createObjectURL(blob);
+    const name = slug(ev.title) + '.pdf';
+    const a = el('a', { href: url, download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const mb = (blob.size / (1024 * 1024)).toFixed(1);
+    $('pdfNote').textContent = '';
+    $('pdfNote').appendChild(el('div', {
+      class: 'okbox',
+      html: 'Saved <strong>' + name + '</strong> (' + mb + ' MB, ' + fmtNum(ev.keptPhotos.length + 1 + (ev.days.length > 1 ? 1 : 0)) +
+        ' pages). If nothing appeared, <a href="' + url + '" download="' + name + '">tap here to save it</a>.'
+    }));
+  } catch (e) {
+    $('pdfNote').textContent = '';
+    $('pdfNote').appendChild(el('div', { class: 'banner bad', html: '<p>The PDF could not be built: ' + (e && e.message ? e.message : 'unknown error') + '</p>' }));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save as PDF';
+  }
+});
+
+$('printBtn').addEventListener('click', async () => {
+  const ev = eventById(state.openEventId);
+  if (!ev || !ev.keptPhotos.length) return;
+  const btn = $('printBtn');
+  /* open the tab on the click itself, so the browser does not treat it as a popup */
+  const win = window.open('', '_blank');
+  btn.disabled = true;
+  btn.textContent = 'Preparing\u2026';
+  $('pdfNote').textContent = '';
+  try {
+    const blob = await buildPdf(ev, (i, n) => { btn.textContent = 'Page ' + i + ' of ' + n + '\u2026'; });
+    const url = URL.createObjectURL(blob);
+    if (win) {
+      win.location.href = url;
+      $('pdfNote').appendChild(el('div', { class: 'okbox', html: 'The album is open in a new tab. Use the printer button in that viewer to print it, or save it from there.' }));
+    } else {
+      const a = el('a', { href: url, download: slug(ev.title) + '.pdf' });
+      document.body.appendChild(a); a.click(); a.remove();
+      $('pdfNote').appendChild(el('div', { class: 'okbox', html: 'Your browser blocked the new tab, so the PDF was saved instead.' }));
+    }
+  } catch (e) {
+    if (win) win.close();
+    $('pdfNote').appendChild(el('div', { class: 'banner bad', html: '<p>The album could not be prepared: ' + (e && e.message ? e.message : 'unknown error') + '</p>' }));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Print';
+  }
+});
+
+/* ------------------------------------------------- plain-language album search
+   Rules over dates, places, album titles and file names. No model, no network. */
+
+function parseQuery(q) {
+  const raw = ' ' + q.toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const out = { years: [], months: [], places: [], words: [], relative: [] };
+  for (const m of raw.matchAll(/\b(19|20)\d{2}\b/g)) out.years.push(+m[0]);
+  MONTHS.forEach((name, i) => {
+    const long = name.toLowerCase();
+    const short = MONTHS_SHORT[i].toLowerCase();
+    if (raw.includes(' ' + long) || raw.includes(short + ' ') || raw.includes(' ' + short + ' ')) out.months.push(i + 1);
+  });
+  const now = new Date();
+  if (/\blast year\b/.test(raw)) out.relative.push(now.getFullYear() - 1);
+  if (/\bthis year\b/.test(raw)) out.relative.push(now.getFullYear());
+  if (/\b(today|yesterday)\b/.test(raw)) {
+    const d = new Date(now.getTime() - (/\byesterday\b/.test(raw) ? 86400000 : 0));
+    out.days = [d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())];
+  }
+  for (const y of out.relative) if (!out.years.includes(y)) out.years.push(y);
+
+  /* places: longest city names that appear in the text */
+  const matches = [];
+  for (const p of PLACE_INDEX) {
+    const n = p.name.toLowerCase();
+    if (n.length >= 3 && raw.includes(n)) matches.push(p);
+  }
+  matches.sort((a, b) => b.name.length - a.name.length);
+  const used = new Set();
+  for (const m of matches) {
+    if (used.size >= 3) break;
+    if ([...used].some((u) => u.includes(m.name.toLowerCase()))) continue;
+    used.add(m.name.toLowerCase());
+    out.places.push(m.name);
+  }
+
+  const stop = new Set(['the', 'a', 'an', 'my', 'our', 'of', 'in', 'at', 'on', 'to', 'and', 'for', 'from',
+    'album', 'photos', 'photo', 'pictures', 'pics', 'show', 'find', 'me', 'all', 'trip', 'trips', 'day',
+    'days', 'that', 'this', 'was', 'with', 'when', 'we', 'went', 'take', 'make', 'build', 'please',
+    's', 't', 'mom', 'mother', 'dad', 'father', 'brother', 'sister']);
+  for (const w of raw.split(' ')) {
+    const t = w.replace(/^['-]+|['-]+$/g, '');
+    if (t.length < 3) continue;
+    if (stop.has(t)) continue;
+    if (/^\d+$/.test(t)) continue;
+    if (MONTHS.map((m) => m.toLowerCase()).includes(t)) continue;
+    if (MONTHS_SHORT.map((m) => m.toLowerCase()).includes(t)) continue;
+    if (out.places.some((p) => p.toLowerCase().includes(t))) continue;
+    out.words.push(t);
+  }
+  return out;
+}
+
+function wordHit(word, haystacks) {
+  const stem = word.replace(/s$/, '');
+  for (const h of haystacks) {
+    if (!h) continue;
+    for (const w of h.split(/[^A-Za-z]+/)) {
+      const lw = w.toLowerCase();
+      if (!lw) continue;
+      if (lw === word || lw === stem || lw.startsWith(stem) || stem.startsWith(lw)) return true;
+    }
+  }
+  return false;
+}
+
+function searchEvents(q) {
+  const terms = parseQuery(q || '');
+  const hasTerms = terms.years.length || terms.months.length || terms.places.length || terms.words.length || (terms.days && terms.days.length);
+  if (!hasTerms) return { events: state.events.slice(), terms, scored: false };
+
+  const scored = [];
+  for (const ev of state.events) {
+    let score = 0;
+    const years = new Set();
+    for (const p of ev.photos) years.add(partsOf(p.day).y);
+    for (const y of terms.years) if (years.has(y)) score += 3;
+    if (terms.days && terms.days.length) {
+      for (const d of terms.days) if (ev.days.some((x) => x.day === d)) score += 6;
+    }
+    if (terms.months.length) {
+      const months = new Set(ev.days.map((d) => partsOf(d.day).m));
+      for (const m of terms.months) if (months.has(m)) score += 3;
+    }
+    const evPlaces = [placeLabel(ev.place)].concat(ev.days.map((d) => placeLabel(d.place)));
+    for (const pl of terms.places) {
+      if (evPlaces.some((x) => x && x.toLowerCase().includes(pl.toLowerCase()))) score += 5;
+      else if (ev.photos.some((p) => p.name.toLowerCase().includes(pl.toLowerCase()))) score += 2;
+    }
+    const themeWord = ev.theme ? ev.theme.display : '';
+    for (const w of terms.words) {
+      if (themeWord && wordHit(w, [themeWord])) score += 4;
+      else if (wordHit(w, [ev.title])) score += 3;
+      else if (ev.photos.some((p) => wordHit(w, [p.name]))) score += 2;
+    }
+    if (score > 0) scored.push({ ev, score });
+  }
+  scored.sort((a, b) => b.score - a.score || (a.ev.start < b.ev.start ? -1 : 1));
+  return { events: scored.map((s) => s.ev), terms, scored: true };
+}
+
+function renderUnderstood(terms, count) {
+  const box = $('understood');
+  box.textContent = '';
+  const bits = [];
+  if (terms.years.length) bits.push('year ' + terms.years.join(' or '));
+  if (terms.months.length) bits.push('month ' + terms.months.map((m) => MONTHS[m - 1]).join(' or '));
+  if (terms.places.length) bits.push('place ' + terms.places.join(' or '));
+  if (terms.words.length) bits.push('words ' + terms.words.join(', '));
+  if (!bits.length) return;
+  box.appendChild(el('span', { class: 'chip', text: 'Read as: ' + bits.join(' \u00b7 ') }));
+  box.appendChild(el('span', { class: 'chip', text: count + ' album' + (count === 1 ? '' : 's') + ' matched' }));
+}
+
+function doSearch() {
+  const q = $('queryInput').value;
+  const res = searchEvents(q);
+  renderEvents(res.events);
+  renderUnderstood(res.terms, res.events.length);
+  if (!res.scored && q.trim()) {
+    $('understood').textContent = '';
+    $('understood').appendChild(el('span', { class: 'chip', text: 'Nothing in that sentence matched a date, place or file name.' }));
+  }
+}
+
+$('searchBtn').addEventListener('click', doSearch);
+$('queryInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+
+</script>
+</body>
+</html>
